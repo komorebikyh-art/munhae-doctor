@@ -157,3 +157,6 @@ p.err#ocrMsg{margin:6px 0}
 .ptrow .pwbox{flex-basis:100%}
 .ptplus{color:#8a5a00}.ptget{background:#fff8e1;border-radius:12px;padding:10px 12px}
 .pwbox[hidden]{display:none}.ptrow .pwbox{display:flex;flex-wrap:wrap}.ptrow .pwbox input+input{width:180px}
+.chk{display:flex;align-items:flex-start;gap:8px;margin-top:12px;font-weight:600;line-height:1.5}.chk input{width:20px;height:20px;margin-top:2px;flex:none}.chk .muted{font-weight:400;font-size:14px}
+textarea.psg{min-height:260px;line-height:1.7}
+.orig{margin-top:10px}.orig summary{cursor:pointer;color:var(--sub);font-weight:600}.orig .clip{margin-top:8px;font-size:15px;max-height:300px;overflow:auto}

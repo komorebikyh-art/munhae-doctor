@@ -1,6 +1,7 @@
 // 선생님이 붙여 넣은 기사로 복습 학습 세트를 만든다.
 import Anthropic from "@anthropic-ai/sdk";
 import { requireTeacher, denied, send, readJson, env } from "./_lib.js";
+import { gradeOf } from "./_grades.js";
 
 export const config = { maxDuration: 300 };
 
@@ -13,8 +14,9 @@ const CARDS = {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "vocab", "quiz", "topic", "summary", "important", "learned", "cards"],
+  required: ["passage", "title", "vocab", "quiz", "topic", "summary", "important", "learned", "cards"],
   properties: {
+    passage: str,
     title: str,
     vocab: {
       type: "array",
@@ -47,14 +49,25 @@ const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과�
 
 만들 것:
 - title: 기사 내용을 담은 짧은 제목(20자 이내)
-- vocab 5개: 기사에 실제로 나오는 낱말 중 이 학년에게 어렵거나 중요한 것, 한자어 우선. word는 기사에 나온 형태 그대로, hanja는 한자어면 한자(예: 環境) 아니면 빈 문자열, meaning은 아이 눈높이 뜻 풀이 한 문장, example은 기사와 다른 상황의 쉬운 예문, wrong은 그럴듯하지만 틀린 뜻 3개. meaning과 wrong 4개는 문장 형식·끝맺음·길이를 똑같이 맞추세요(예: 넷 다 "~하는 것을 말해요."처럼 같은 존댓말 어미). 정답만 어미나 길이가 달라 눈치로 고를 수 있으면 안 됩니다.
-- quiz 4개: 사실 확인 2, 원인·이유 1, 짐작하기 1. wrong은 정답과 같은 문장 형식·끝맺음·비슷한 길이의 오답 3개, explain은 기사 근거를 든 한두 문장 해설
-- topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제 3개(model과 같은 끝맺음·비슷한 길이)
-- summary: points는 요약에 꼭 들어갈 핵심 3가지(짧게), model은 3~4문장 모범 요약
+- vocab(개수는 아래 학년 기준): 기사에 실제로 나오는 낱말 중 이 학년에게 어렵거나 중요한 것, 한자어 우선. word는 지문에 나온 형태 그대로, hanja는 한자어면 한자(예: 環境) 아니면 빈 문자열, meaning은 아이 눈높이 뜻 풀이 한 문장, example은 기사와 다른 상황의 쉬운 예문, wrong은 그럴듯하지만 틀린 뜻. meaning과 wrong 보기 모두 문장 형식·끝맺음·길이를 똑같이 맞추세요(예: 모두 "~하는 것을 말해요."처럼 같은 존댓말 어미). 정답만 어미나 길이가 달라 눈치로 고를 수 있으면 안 됩니다.
+- quiz(개수·유형은 아래 학년 기준): wrong은 정답과 같은 문장 형식·끝맺음·비슷한 길이의 오답, explain은 기사 근거를 든 한두 문장 해설
+- topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제(model과 같은 끝맺음·비슷한 길이)
+- summary: points는 요약에 꼭 들어갈 핵심(짧게), model은 모범 요약
 - important: hint는 중요한 점을 찾도록 돕는 질문 한 문장, model은 예시 답 1~2문장
 - learned: starters는 배운 점을 쓰도록 돕는 문장 시작 2~3개(예: "이 기사를 읽고 새로 알게 된 것은")
 - cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
   각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
+const gradeGuide = (g, adapt) => { const G = gradeOf(g); return `
+학년 기준(초등 ${g}학년) — 아래 기준이 위의 개수·형식보다 우선합니다:
+- passage: ${adapt ? `기사를 이 학년이 혼자 읽을 수 있게 다시 쓴 지문. 분량·문장: ${G.passage} 사실·숫자·인용은 바꾸지 말고, 기사에 없는 내용은 더하지 마세요. 원문이 목표보다 짧으면 늘리지 말고 낱말·문장만 다듬으세요. 문단 사이는 빈 줄.` : "빈 문자열(\"\")로 두세요. 문제는 원문 기사 그대로를 기준으로 만듭니다."}
+- 모든 문제는 ${adapt ? "passage(다시 쓴 지문)" : "원문 기사"}에 실제로 있는 내용과 낱말로 만드세요.
+- vocab: ${G.vocab} 각 낱말의 wrong은 ${G.nWrong}개.
+- quiz: ${G.quiz} 각 문제의 wrong은 ${G.nWrong}개.
+- topic: ${G.topic} wrong은 ${G.nWrong}개.
+- summary: ${G.summary}
+- important: ${G.important}
+- learned: ${G.learned}
+- cards 글도 이 학년 눈높이로.` };
 const CARDS_SYSTEM = SYSTEM.split("만들 것:")[0] + `만들 것:
 - cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
   각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
@@ -62,7 +75,7 @@ const CARDS_SYSTEM = SYSTEM.split("만들 것:")[0] + `만들 것:
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
   if (!(await requireTeacher(req))) return send(res, 401, denied(req));
-  const { article = "", grade = "3~4", only = "" } = await readJson(req);
+  const { article = "", grade = "3~4", only = "", adapt = false } = await readJson(req);
   const cardsOnly = only === "cards";
   if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
@@ -78,14 +91,16 @@ export default async function handler(req, res) {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
         output_config: { effort: cardsOnly ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : SCHEMA } },
-        system: cardsOnly ? CARDS_SYSTEM : SYSTEM,
+        system: cardsOnly ? CARDS_SYSTEM : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
         messages: [{ role: "user", content: `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();
     if (msg.stop_reason === "refusal") return send(res, 422, { error: "AI가 이 기사로는 문제를 만들지 않았어요. 다른 기사로 해 주세요." });
     if (msg.stop_reason === "max_tokens") return send(res, 502, { error: "답이 너무 길어 잘렸어요. 다시 눌러 주세요." });
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-    return send(res, 200, JSON.parse(text));
+    const out = JSON.parse(text);
+    if (!adapt) out.passage = "";
+    return send(res, 200, out);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 눌러 주세요." });
     if (e instanceof Anthropic.AuthenticationError) return send(res, 500, { error: "서버의 AI 키 설정을 확인해 주세요." });

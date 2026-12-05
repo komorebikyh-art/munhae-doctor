@@ -21,7 +21,7 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original"];
 /* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => ymd(new Date());
@@ -38,6 +38,7 @@ function normalize(o) {
   const s = (x) => (typeof x === "string" ? x.trim() : ""), arr = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
   const w3 = (x) => { const a = arr(x, 3).map(s); while (a.length < 3) a.push(""); return a };
   return {
+    passage: s(o.passage),
     title: s(o.title),
     vocab: arr(o.vocab, 8).map((v) => ({ word: s(v.word), hanja: s(v.hanja), meaning: s(v.meaning), example: s(v.example), wrong: w3(v.wrong) })).filter((v) => v.word),
     quiz: arr(o.quiz, 6).map((q) => ({ q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), explain: s(q.explain) })).filter((q) => q.q),
@@ -107,7 +108,7 @@ async function logout() { await sb.auth.signOut(); me = null; sets = []; student
 function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
 
 /* ---------- 선생님 ---------- */
-const form = LS.get("mhd-form", { article: "", source: "", grade: "3~4" });
+const form = { adapt: true, ...LS.get("mhd-form", { article: "", source: "", grade: "3~4" }) };
 const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button>${POINTS_ON ? `<button class="${tTab === "points" ? "on" : ""}" data-tab="points">⭐ 포인트</button>` : ""}</nav>`;
 function bindTabs() { app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tTab = b.dataset.tab; errMsg = ""; teacherView() })) }
 function teacherNav() { topNav.innerHTML = `<span class="who">${esc(me.name)} 선생님</span><button class="small ghost" id="out">로그아웃</button>`; $("#out").onclick = logout }
@@ -129,6 +130,7 @@ function teacherView() {
       <div><label for="src">출처 (신문 이름, 날짜)</label><input id="src" value="${esc(form.source)}" placeholder="예: 어린이신문 2026.12.3"></div>
       <div><label for="gr">학년</label><select id="gr">${["1~2", "3~4", "5~6"].map((g) => `<option ${g === form.grade ? "selected" : ""}>${g}</option>`).join("")}</select></div>
     </div>
+    <label class="chk"><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 300~500자 · 3~4학년 600~900자 · 5~6학년 900~1500자, 사실은 그대로)</span></label>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
     <p class="muted">보통 30초~1분 걸려요.</p>
@@ -142,8 +144,8 @@ function teacherView() {
     <button class="small ghost" data-pub="${esc(s.id)}">${s.published ? "숨기기" : "보이기"}</button>
     <button class="del" data-rm="${esc(s.id)}">삭제</button></div>`).join("") : '<p class="muted" style="margin:0">아직 저장한 세트가 없어요. 위에서 첫 세트를 만들어 보세요.</p>'}</div>`;
   bindTabs();
-  const sync = () => { form.article = $("#art").value; form.source = $("#src").value; form.grade = $("#gr").value; LS.set("mhd-form", form) };
-  ["#art", "#src", "#gr"].forEach((s) => $(s).addEventListener("input", sync));
+  const sync = () => { form.article = $("#art").value; form.source = $("#src").value; form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
+  ["#art", "#src", "#gr", "#adapt"].forEach((s) => $(s).addEventListener("input", sync)); $("#adapt").addEventListener("change", sync);
   $("#ocrBtn").onclick = () => $("#ocrFile").click();
   $("#ocrFile").onchange = async (e) => {
     const files = [...e.target.files]; e.target.value = "";
@@ -183,9 +185,10 @@ function teacherView() {
     busy = true; teacherView();
     const t0 = Date.now(), tk = setInterval(() => { const e = $("#sec"); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) }, 1000);
     try {
-      const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade }));
+      const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade, adapt: !!form.adapt }));
       if (!n.vocab.length || !n.quiz.length) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
-      draft = { id: crypto.randomUUID(), article: form.article.trim(), source: form.source.trim(), grade: form.grade, published: true, ...n, assigned: today(), due: "", isNew: true };
+      const adapted = n.passage && n.passage.length >= 80;
+      draft = { id: crypto.randomUUID(), article: adapted ? n.passage : form.article.trim(), original: adapted ? form.article.trim() : "", source: form.source.trim(), grade: form.grade, published: true, ...n, assigned: today(), due: "", isNew: true };
     } catch (e) { errMsg = e.message }
     clearInterval(tk); busy = false; teacherView(); scrollTo(0, 0);
   };
@@ -213,6 +216,10 @@ function editorView() {
     <div class="grid2"><div><label for="dAs">숙제 내준 날</label><input type="date" id="dAs" value="${esc(d.assigned || assignedOf(d))}"></div>
     <div><label for="dDue">제출 마감일</label><input type="date" id="dDue" value="${esc(d.due || "")}"></div></div>
     <p class="muted" style="margin:6px 0 0">내준 날을 앞으로의 날짜로 하면 그날부터 학생에게 보여요. 마감일은 비워 둬도 돼요.</p></div>
+  <div class="card"><h3>지문 <span class="muted" style="font-weight:400;font-size:15px">${esc(d.grade)}학년 · ${(d.article || "").replace(/\s/g, "").length}자${d.original ? " · 학년에 맞게 다듬음" : ""}</span></h3>
+    <textarea data-p="article" class="psg">${esc(d.article)}</textarea>
+    ${d.original ? `<details class="orig"><summary>원문 기사 보기</summary><div class="clip">${esc(d.original).replace(/\n/g, "<br>")}</div></details>` : ""}
+    <p class="muted" style="margin:6px 0 0">학생은 이 지문을 읽어요. 낱말이 지문에 그대로 있어야 형광펜이 칠해져요.</p></div>
   <div class="card"><h3>1. 낱말 (${d.vocab.length}개)</h3>${d.vocab.map((v, i) => `<div class="item"><div class="hd"><b>${esc(v.word)}</b><button class="del" data-del="vocab.${i}">빼기</button></div>
     <div class="grid2"><div>${field(`vocab.${i}.word`, v.word, "낱말")}</div><div>${field(`vocab.${i}.hanja`, v.hanja, "한자")}</div></div>
     ${field(`vocab.${i}.meaning`, v.meaning, "뜻 (정답)")}${field(`vocab.${i}.example`, v.example, "예문")}
