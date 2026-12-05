@@ -176,3 +176,6 @@ textarea.psg{min-height:260px;line-height:1.7}
 .kinds button:hover:not(.on){background:var(--blueSoft);color:var(--blue)}
 .kinds small{font-size:12px;font-weight:500;opacity:.75;margin-left:2px}
 .kicon{font-size:18px}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.wcard{margin:0;text-align:center;padding:18px 10px}.wcard .hanja{display:block;margin:4px 0 0}
+.wchk{margin:6px 0 0;font-size:14px}
+.chk[hidden]{display:none}

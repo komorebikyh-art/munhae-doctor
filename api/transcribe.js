@@ -13,10 +13,19 @@ const SYSTEM = `당신은 한국어 책·신문 스캔본의 글자를 그대로
 - 잘 안 보이는 글자는 추측하지 말고 [?]로 표시하세요.
 - 옮긴 글만 출력하세요. 설명이나 인사는 쓰지 마세요.`;
 
+const WORDS_SYSTEM = `당신은 초등 어휘 교재 사진에서 학습할 낱말(표제어)만 골라 적는 사람입니다.
+규칙:
+- 교재가 익히라고 내놓은 낱말(굵은 글씨, 번호 붙은 표제어, 낱말 상자 등)만 한 줄에 하나씩 적으세요.
+- 한자가 같이 적혀 있으면 "낱말 (漢字)" 형식으로 적으세요. 없으면 낱말만.
+- 뜻풀이, 예문, 문제, 설명은 옮기지 마세요.
+- 같은 낱말은 한 번만, 교재에 나온 순서대로.
+- 낱말 목록만 출력하세요.`;
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
   if (!(await requireTeacher(req))) return send(res, 401, denied(req));
-  const { images = [] } = await readJson(req);
+  const { images = [], mode = "" } = await readJson(req);
+  const words = mode === "words";
   if (!Array.isArray(images) || !images.length) return send(res, 400, { error: "이미지가 없어요." });
   if (images.length > 4) return send(res, 400, { error: "한 번에 4쪽까지만 보낼 수 있어요." });
   if (!images.every((d) => typeof d === "string" && /^[A-Za-z0-9+/=]+$/.test(d))) return send(res, 400, { error: "이미지 형식이 이상해요." });
@@ -29,7 +38,7 @@ export default async function handler(req, res) {
     content.push({ type: "text", text: `${i + 1}쪽` });
     content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
   });
-  content.push({ type: "text", text: "위 쪽들의 본문을 순서대로 옮겨 적어 주세요." });
+  content.push({ type: "text", text: words ? "위 쪽들에서 학습할 낱말만 순서대로 적어 주세요." : "위 쪽들의 본문을 순서대로 옮겨 적어 주세요." });
   try {
     const msg = await client.beta.messages
       .stream({
@@ -38,7 +47,7 @@ export default async function handler(req, res) {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",
         output_config: { effort: "low" },
-        system: SYSTEM,
+        system: words ? WORDS_SYSTEM : SYSTEM,
         messages: [{ role: "user", content }],
       })
       .finalMessage();

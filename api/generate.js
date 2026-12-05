@@ -41,6 +41,20 @@ const SCHEMA = {
     cards: CARDS,
   },
 };
+const WORDS_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["title", "vocab"],
+  properties: {
+    title: str,
+    vocab: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        required: ["word", "hanja", "meaning", "example", "wrong", "hint"],
+        properties: { word: str, hanja: str, meaning: str, example: str, wrong: three, hint: str },
+      },
+    },
+  },
+};
 const CARDS_ONLY = { type: "object", additionalProperties: false, required: ["cards"], properties: { cards: CARDS } };
 
 const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과정)을 돕는 한국어 교사입니다.
@@ -72,12 +86,28 @@ const CARDS_SYSTEM = SYSTEM.split("만들 것:")[0] + `만들 것:
 - cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
   각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
 
+const WORDS_SYSTEM = (g) => { const G = gradeOf(g); return `당신은 초등학생 어휘 수업(COGITO 과정 '문해력 고수의 단어')을 돕는 한국어 교사입니다.
+선생님이 준 낱말 목록으로 복습 문제를 만듭니다. 학생은 뜻을 고르고, 그 낱말을 넣은 문장을 말로 만들어 봅니다.
+대상: 초등 ${g}학년. 이 학년 눈높이의 쉬운 말과 짧은 문장을 쓰세요.
+
+만들 것:
+- title: "낱말 복습: 첫 낱말 외 n개"처럼 짧은 제목(20자 이내)
+- vocab: 목록의 모든 낱말을 순서대로, 빠짐없이, 더하지 말고.
+  - word: 목록에 적힌 그대로(괄호 속 한자는 빼고).
+  - hanja: 한자어면 한자(목록에 있으면 그것), 아니면 빈 문자열.
+  - meaning: 아이 눈높이 뜻풀이 한 문장. 교재 문장을 흉내 내지 말고 당신의 말로.
+  - wrong: 그럴듯하지만 틀린 뜻 ${G.nWrong}개. meaning과 wrong 보기 모두 문장 형식·끝맺음·길이를 똑같이 맞추세요(예: 모두 "~을 말해요."). 정답만 눈에 띄면 안 됩니다.
+  - example: 그 낱말을 바르게 쓴 쉬운 예문 한 문장(학생이 말하기 전에 참고).
+  - hint: 학생이 문장을 말할 때 떠올릴 상황 한 줄(예: "어제 학교에서 있었던 일로 말해 보세요.").
+- 목록에 낱말이 아닌 줄(설명, 번호만 있는 줄)은 무시하세요.`; };
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
   if (!(await requireTeacher(req))) return send(res, 401, denied(req));
-  const { article = "", grade = "3~4", only = "", adapt = false } = await readJson(req);
+  const { article = "", grade = "3~4", only = "", adapt = false, kind = "news" } = await readJson(req);
+  const isWords = kind === "words";
   const cardsOnly = only === "cards";
-  if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
+  if (isWords ? !article.trim() : article.trim().length < 80) return send(res, 400, { error: isWords ? "낱말을 한 개 이상 넣어 주세요." : "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
   const key = env("ANTHROPIC_API_KEY");
@@ -90,16 +120,16 @@ export default async function handler(req, res) {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
-        output_config: { effort: cardsOnly ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : SCHEMA } },
-        system: cardsOnly ? CARDS_SYSTEM : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
-        messages: [{ role: "user", content: `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
+        output_config: { effort: cardsOnly || isWords ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : SCHEMA } },
+        system: cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
+        messages: [{ role: "user", content: isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();
     if (msg.stop_reason === "refusal") return send(res, 422, { error: "AI가 이 기사로는 문제를 만들지 않았어요. 다른 기사로 해 주세요." });
     if (msg.stop_reason === "max_tokens") return send(res, 502, { error: "답이 너무 길어 잘렸어요. 다시 눌러 주세요." });
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     const out = JSON.parse(text);
-    if (!adapt) out.passage = "";
+    if (!adapt || isWords) out.passage = "";
     return send(res, 200, out);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 눌러 주세요." });
