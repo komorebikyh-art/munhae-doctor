@@ -123,7 +123,7 @@ function loginView(msg = "") {
     await boot();
   };
 }
-async function logout() { await sb.auth.signOut(); me = null; sets = []; students = []; draft = null; resultsFor = null; goHomeSilently(); loginView() }
+async function logout() { await sb.auth.signOut({ scope: "local" }); me = null; sets = []; students = []; draft = null; resultsFor = null; goHomeSilently(); loginView() }
 function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
 
 /* ---------- 선생님 ---------- */
@@ -779,7 +779,7 @@ async function boot() {
   { const { error } = await sb.auth.getUser(); // 다른 곳에서 로그아웃돼 세션이 끝났으면 다시 로그인
     if (error && (error.status === 401 || error.status === 403 || /session|jwt/i.test(error.code || error.message || ""))) { await sb.auth.signOut({ scope: "local" }); me = null; return loginView("로그인이 끝났어요. 다시 로그인해 주세요.") } }
   const { data: prof } = await sb.from("profiles").select("id,role,name,login_id").eq("id", session.user.id).maybeSingle();
-  if (!prof) { await sb.auth.signOut(); return loginView("이 계정은 아직 등록되지 않았어요. 선생님께 말해 주세요.") }
+  if (!prof) { await sb.auth.signOut({ scope: "local" }); return loginView("이 계정은 아직 등록되지 않았어요. 선생님께 말해 주세요.") }
   me = prof;
   try { await loadSets(); if (me.role === "teacher") await loadStudents() }
   catch (e) { app.innerHTML = `<p class="err">자료를 불러오지 못했어요. 새로고침해 주세요. (${esc(e.message)})</p>`; return }
