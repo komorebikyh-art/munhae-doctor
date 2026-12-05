@@ -6,10 +6,14 @@ export const config = { maxDuration: 300 };
 
 const str = { type: "string" };
 const three = { type: "array", items: str };
+const CARDS = {
+  type: "array",
+  items: { type: "object", additionalProperties: false, required: ["emoji", "title", "text"], properties: { emoji: str, title: str, text: str } },
+};
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["title", "vocab", "quiz", "topic", "summary", "important", "learned"],
+  required: ["title", "vocab", "quiz", "topic", "summary", "important", "learned", "cards"],
   properties: {
     title: str,
     vocab: {
@@ -32,8 +36,10 @@ const SCHEMA = {
     summary: { type: "object", additionalProperties: false, required: ["points", "model"], properties: { points: three, model: str } },
     important: { type: "object", additionalProperties: false, required: ["hint", "model"], properties: { hint: str, model: str } },
     learned: { type: "object", additionalProperties: false, required: ["starters"], properties: { starters: three } },
+    cards: CARDS,
   },
 };
+const CARDS_ONLY = { type: "object", additionalProperties: false, required: ["cards"], properties: { cards: CARDS } };
 
 const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과정)을 돕는 한국어 교사입니다.
 학생들은 수업에서 어린이 신문 기사를 읽고 마인드맵, 주제, 요약, 중요한 점, 배운 점을 손으로 썼고, 집에서 이 학습 세트로 복습합니다.
@@ -46,12 +52,18 @@ const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과�
 - topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제 3개
 - summary: points는 요약에 꼭 들어갈 핵심 3가지(짧게), model은 3~4문장 모범 요약
 - important: hint는 중요한 점을 찾도록 돕는 질문 한 문장, model은 예시 답 1~2문장
-- learned: starters는 배운 점을 쓰도록 돕는 문장 시작 2~3개(예: "이 기사를 읽고 새로 알게 된 것은")`;
+- learned: starters는 배운 점을 쓰도록 돕는 문장 시작 2~3개(예: "이 기사를 읽고 새로 알게 된 것은")
+- cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
+  각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
+const CARDS_SYSTEM = SYSTEM.split("만들 것:")[0] + `만들 것:
+- cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
+  각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
   if (!(await requireTeacher(req))) return send(res, 401, denied(req));
-  const { article = "", grade = "3~4" } = await readJson(req);
+  const { article = "", grade = "3~4", only = "" } = await readJson(req);
+  const cardsOnly = only === "cards";
   if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
@@ -65,8 +77,8 @@ export default async function handler(req, res) {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
-        output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-        system: SYSTEM,
+        output_config: { effort: cardsOnly ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : SCHEMA } },
+        system: cardsOnly ? CARDS_SYSTEM : SYSTEM,
         messages: [{ role: "user", content: `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();

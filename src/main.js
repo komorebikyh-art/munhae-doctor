@@ -17,8 +17,12 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards"];
 const fromRow = (r) => ({ id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
+function normCards(x) {
+  const s = (v) => (typeof v === "string" ? v.trim() : "");
+  return (Array.isArray(x) ? x.slice(0, 8) : []).map((c) => ({ emoji: s(c?.emoji).slice(0, 16), title: s(c?.title), text: s(c?.text) })).filter((c) => c.title || c.text);
+}
 function normalize(o) {
   const s = (x) => (typeof x === "string" ? x.trim() : ""), arr = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
   const w3 = (x) => { const a = arr(x, 3).map(s); while (a.length < 3) a.push(""); return a };
@@ -30,6 +34,7 @@ function normalize(o) {
     summary: { points: arr(o.summary?.points, 5).map(s), model: s(o.summary?.model) },
     important: { hint: s(o.important?.hint), model: s(o.important?.model) },
     learned: { starters: arr(o.learned?.starters, 4).map(s) },
+    cards: normCards(o.cards),
   };
 }
 async function loadSets() {
@@ -204,6 +209,10 @@ function editorView() {
   <div class="card"><h3>4. 요약</h3>${d.summary.points.map((p, i) => field(`summary.points.${i}`, p, "핵심 내용 " + (i + 1))).join("")}${field("summary.model", d.summary.model, "모범 요약", 1)}</div>
   <div class="card"><h3>5. 중요한 점</h3>${field("important.hint", d.important.hint, "안내 질문")}${field("important.model", d.important.model, "예시 답", 1)}</div>
   <div class="card"><h3>6. 배운 점</h3>${d.learned.starters.map((s, i) => field(`learned.starters.${i}`, s, "문장 시작 " + (i + 1))).join("")}</div>
+  <div class="card"><h3>7. 카드뉴스 <span class="muted" style="font-weight:400;font-size:15px">학생이 제출하면 보여 줘요</span></h3>
+    ${d.cards?.length ? d.cards.map((c, i) => `<div class="item"><div class="hd"><b>${esc(c.emoji)} ${i + 1}장</b><button class="del" data-del="cards.${i}">빼기</button></div>
+      <div class="grid2"><div>${field(`cards.${i}.emoji`, c.emoji, "그림(이모지)")}</div><div>${field(`cards.${i}.title`, c.title, "제목")}</div></div>${field(`cards.${i}.text`, c.text, "내용")}</div>`).join("")
+      : `<p class="muted">아직 카드뉴스가 없어요.</p><div class="btns"><button class="ghost" id="mkCards">카드뉴스 만들기</button></div>`}</div>
   ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
   <div class="btns"><button id="save">저장하기</button><button class="ghost" id="prev">학생 화면 미리 보기</button><button class="ghost" id="cancel">취소</button></div>`;
   app.querySelectorAll("[data-p]").forEach((el) => el.addEventListener("input", () => {
@@ -212,6 +221,12 @@ function editorView() {
   app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.del.split("."); draft[k].splice(+i, 1); editorView() }));
   $("#cancel").onclick = () => { draft = null; errMsg = ""; teacherView() };
   $("#prev").onclick = () => studentView(draft, true);
+  $("#mkCards") && ($("#mkCards").onclick = async () => {
+    const b = $("#mkCards"); b.disabled = true; b.innerHTML = '<span class="spin"></span>만드는 중…';
+    try { const r = await api("/api/generate", "POST", { article: draft.article, grade: draft.grade, only: "cards" }); draft.cards = normCards(r.cards); if (!draft.cards.length) throw new Error("카드가 비어 있어요. 다시 눌러 주세요."); errMsg = "" }
+    catch (e) { errMsg = e.message }
+    editorView();
+  });
   $("#save").onclick = async () => {
     const b = $("#save"); b.disabled = true; b.textContent = "저장 중…";
     const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true,
@@ -338,7 +353,11 @@ async function studentView(set, preview) {
     if (s === 6) body = `<h2>배운 점</h2><div class="card"><p>이 기사를 읽고 새로 알게 된 것, 생각이 바뀐 것, 해 보고 싶은 것을 써 보세요.</p>
       <div class="btns" style="margin:0 0 10px">${set.learned.starters.filter(Boolean).map((x, i) => `<button class="small ghost" data-st="${i}">${esc(x)}…</button>`).join("")}</div><textarea id="le" style="min-height:140px">${esc(st.learn)}</textarea></div>`;
     if (s === 7) { const { vOk, qOk } = scores(set, st);
-      body = `<h2>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
+      const cards = (set.cards || []).filter((c) => c.title || c.text), showCards = cards.length && (st.done[6] || preview);
+      body = (showCards ? `<h2>📖 기사 한눈에 보기</h2><p class="muted">옆으로 넘기며 오늘 읽은 기사를 정리해 보세요.</p>
+      <div class="cn" id="cn">${cards.map((c, i) => `<section class="cnc c${i % 4}" aria-label="${i + 1}번째 카드"><span class="cnn">${i + 1} / ${cards.length}</span><div class="cne" aria-hidden="true">${esc(c.emoji)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></section>`).join("")}</div>
+      <div class="cnnav"><button class="small ghost" id="cnP" aria-label="이전 카드">◀</button><span id="cnI">1 / ${cards.length}</span><button class="small ghost" id="cnN" aria-label="다음 카드">▶</button></div>` : "") +
+      `<h2${showCards ? ' style="margin-top:28px"' : ""}>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
       <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>중요한 점</b><br>${esc(st.imp) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>배운 점</b><br>${esc(st.learn) || '<span class="muted">아직 안 썼어요</span>'}</p></div>
       <p class="note">${live ? "잘했어요! 쓴 글과 점수가 선생님께 저장됐어요." : "미리 보기라 저장되지 않아요."}</p><div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
     app.innerHTML = `${preview === true ? '<p class="note">미리 보기예요. 아직 저장하지 않았어요.</p>' : preview ? '<p class="note">선생님 미리 보기예요. 학생 결과에는 들어가지 않아요.</p>' : ""}
@@ -348,8 +367,13 @@ async function studentView(set, preview) {
       ${body}
       ${s >= 1 && s <= 6 ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">📰 지문 보기</button>
       <dialog class="peek" id="peek" aria-label="기사 다시 보기"><div class="peekhd"><b>${esc(set.title)}</b><button class="small ghost" id="peekX">닫기</button></div><div class="clip">${marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div></dialog>` : ""}
-      <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < 7 ? `<button id="nextS">${s === 6 ? "다 했어요" : "다음"}</button>` : ""}</div>`;
+      <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < 7 ? `<button id="nextS">${s === 6 ? "제출하기" : "다음"}</button>` : ""}</div>`;
     if ($("#peekBtn")) { const d = $("#peek"); $("#peekBtn").onclick = () => d.showModal(); $("#peekX").onclick = () => d.close(); d.onclick = (e) => { if (e.target === d) d.close() } }
+    const cn = $("#cn");
+    if (cn) { const n = cn.children.length, idx = () => Math.round(cn.scrollLeft / cn.clientWidth);
+      const go = (d) => cn.scrollTo({ left: (idx() + d) * cn.clientWidth, behavior: "smooth" });
+      $("#cnP").onclick = () => go(-1); $("#cnN").onclick = () => go(1);
+      cn.addEventListener("scroll", () => { $("#cnI").textContent = `${Math.min(n, idx() + 1)} / ${n}` }, { passive: true }) }
     app.querySelector(".steps .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
     $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });
