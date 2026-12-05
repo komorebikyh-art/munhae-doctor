@@ -55,6 +55,14 @@ const WORDS_SCHEMA = {
     },
   },
 };
+const DEBATE_SCHEMA = {
+  type: "object", additionalProperties: false, required: ["title", "motion", "passage", "terms", "proHelp", "conHelp"],
+  properties: {
+    title: str, motion: str, passage: str,
+    terms: { type: "array", items: { type: "object", additionalProperties: false, required: ["word", "meaning"], properties: { word: str, meaning: str } } },
+    proHelp: three, conHelp: three,
+  },
+};
 const CARDS_ONLY = { type: "object", additionalProperties: false, required: ["cards"], properties: { cards: CARDS } };
 
 const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과정)을 돕는 한국어 교사입니다.
@@ -101,13 +109,24 @@ const WORDS_SYSTEM = (g) => { const G = gradeOf(g); return `당신은 초등학�
   - hint: 학생이 문장을 말할 때 떠올릴 상황 한 줄(예: "어제 학교에서 있었던 일로 말해 보세요.").
 - 목록에 낱말이 아닌 줄(설명, 번호만 있는 줄)은 무시하세요.`; };
 
+const DEBATE_SYSTEM = (g, hasArticle) => { const G = gradeOf(g); return `당신은 초등학생 토론 수업(COGITO 과정)을 돕는 한국어 교사입니다. 선생님이 준 토론 주제로 집에서 하는 토론 연습 세트를 만듭니다.
+대상: 초등 ${g}학년. 쉬운 말, 짧은 문장.
+만들 것:
+- title: 20자 이내 제목
+- motion: 논제. 찬반이 갈리는 한 문장, "~해야 한다." 꼴(예: "초등학생도 휴대전화를 학교에 가져와야 한다.").
+- passage: ${hasArticle ? `선생님 지문을 이 학년이 읽기 좋게 다듬은 글. 분량·문장: ${G.passage} 사실은 바꾸지 말고 더하지 마세요.` : `논제를 이해할 배경글. 분량·문장: ${G.passage} 널리 알려진 일반 사실만 쓰고, 숫자·통계·사람 이름은 지어내지 마세요.`} 찬성과 반대 쪽 생각이 모두 공정하게 드러나야 합니다(한쪽 편들지 않기). 문단 사이는 빈 줄.
+- terms: 논제를 이해하는 데 필요한 낱말 2~3개와 아이 눈높이 뜻.
+- proHelp: 찬성 쪽 학생이 이유를 떠올리게 돕는 질문 2~3개(답을 알려 주지 말고 질문으로).
+- conHelp: 반대 쪽 학생을 위한 같은 질문 2~3개.`; };
+
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
   if (!(await requireTeacher(req))) return send(res, 401, denied(req));
-  const { article = "", grade = "3~4", only = "", adapt = false, kind = "news" } = await readJson(req);
-  const isWords = kind === "words";
+  const body = await readJson(req);
+  const { article = "", grade = "3~4", only = "", adapt = false, kind = "news" } = body;
+  const isWords = kind === "words", isDebate = kind === "debate";
   const cardsOnly = only === "cards";
-  if (isWords ? !article.trim() : article.trim().length < 80) return send(res, 400, { error: isWords ? "낱말을 한 개 이상 넣어 주세요." : "기사 본문을 80자 이상 붙여 넣어 주세요." });
+  if (isWords ? !article.trim() : isDebate ? article.trim().length < 5 : article.trim().length < 80) return send(res, 400, { error: isWords ? "낱말을 한 개 이상 넣어 주세요." : isDebate ? "토론 주제를 적어 주세요." : "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
   const key = env("ANTHROPIC_API_KEY");
@@ -120,16 +139,16 @@ export default async function handler(req, res) {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
-        output_config: { effort: cardsOnly || isWords ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : SCHEMA } },
-        system: cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
-        messages: [{ role: "user", content: isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
+        output_config: { effort: cardsOnly || isWords ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : isDebate ? DEBATE_SCHEMA : SCHEMA } },
+        system: cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : isDebate ? DEBATE_SYSTEM(grade, !!body.article2) : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
+        messages: [{ role: "user", content: isDebate ? `<topic>\n${article}\n</topic>${body.article2 ? `\n\n<article>\n${String(body.article2).slice(0, 20000)}\n</article>` : ""}` : isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();
     if (msg.stop_reason === "refusal") return send(res, 422, { error: "AI가 이 기사로는 문제를 만들지 않았어요. 다른 기사로 해 주세요." });
     if (msg.stop_reason === "max_tokens") return send(res, 502, { error: "답이 너무 길어 잘렸어요. 다시 눌러 주세요." });
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
     const out = JSON.parse(text);
-    if (!adapt || isWords) out.passage = "";
+    if ((!adapt && !isDebate) || isWords) out.passage = "";
     return send(res, 200, out);
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 눌러 주세요." });

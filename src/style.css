@@ -179,3 +179,21 @@ textarea.psg{min-height:260px;line-height:1.7}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.wcard{margin:0;text-align:center;padding:18px 10px}.wcard .hanja{display:block;margin:4px 0 0}
 .wchk{margin:6px 0 0;font-size:14px}
 .chk[hidden]{display:none}
+/* 토론 */
+.motion{background:#fff;border:2px solid var(--blue);border-radius:16px;padding:14px 16px;margin:10px 0 14px;display:flex;flex-direction:column;gap:4px}
+.motion span{font-size:14px;font-weight:700;color:var(--sub)}.motion b{font-size:20px;color:var(--blue);line-height:1.4}
+.side{align-self:flex-start;font-style:normal;font-weight:800;font-size:14px;padding:2px 10px;border-radius:999px;margin-top:4px}
+.side.pro,.sidebtn.pro.on{background:#e7f6ec;color:#067647}.side.con,.sidebtn.con.on{background:#fdecec;color:#b42318}
+.sides{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.sidebtn{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 10px;font-size:22px;font-weight:800;background:#fff;color:var(--ink,#1a1a1a);border:2px solid var(--line);border-radius:16px}
+.sidebtn small{font-size:14px;font-weight:500;color:var(--sub)}
+.sidebtn.pro.on{border-color:#12b76a}.sidebtn.con.on{border-color:#f04438}
+.sidebtn:hover:not(:disabled):not(.on){background:var(--blueSoft);color:var(--blue)}
+.card.tip{background:#fff8e1;border-color:#ffe08a}
+.chat{display:flex;flex-direction:column;gap:10px;margin:8px 0 14px}
+.bub{max-width:86%;padding:10px 14px;border-radius:16px;line-height:1.6;white-space:pre-wrap}
+.bub .who{display:block;font-size:13px;font-weight:700;margin-bottom:2px;opacity:.8}
+.bub.ai{align-self:flex-start;background:#fff;border:1px solid var(--line);border-top-left-radius:4px}
+.bub.me{align-self:flex-end;background:var(--blue);color:#fff;border-top-right-radius:4px}
+.badge{font-size:22px;font-weight:800;color:var(--blue);margin:4px 0 8px}
+.chat.small .bub{font-size:15px}
