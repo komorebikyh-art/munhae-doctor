@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { filesToPages } from "./pages.js";
 import { pinToPassword } from "./pin.js";
 import { pointsFor, ON_TIME } from "./points.js";
+const POINTS_ON = false; // 포인트 기능 보류(2026-12-06 코모). true로 바꾸면 다시 켜짐
 import { RUBRIC } from "../api/_rubric.js";
 
 const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
@@ -107,7 +108,7 @@ function goHomeSilently() { if (location.hash) history.replaceState(null, "", lo
 
 /* ---------- 선생님 ---------- */
 const form = LS.get("mhd-form", { article: "", source: "", grade: "3~4" });
-const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button><button class="${tTab === "points" ? "on" : ""}" data-tab="points">⭐ 포인트</button></nav>`;
+const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button>${POINTS_ON ? `<button class="${tTab === "points" ? "on" : ""}" data-tab="points">⭐ 포인트</button>` : ""}</nav>`;
 function bindTabs() { app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tTab = b.dataset.tab; errMsg = ""; teacherView() })) }
 function teacherNav() { topNav.innerHTML = `<span class="who">${esc(me.name)} 선생님</span><button class="small ghost" id="out">로그아웃</button>`; $("#out").onclick = logout }
 function teacherView() {
@@ -115,7 +116,7 @@ function teacherView() {
   if (draft) return editorView();
   if (resultsFor) return resultsView(resultsFor);
   if (tTab === "students") return studentsAdmin();
-  if (tTab === "points") return pointsAdmin();
+  if (tTab === "points" && POINTS_ON) return pointsAdmin();
   app.innerHTML = `${tabs()}
   <h1>오늘 기사로 복습 세트 만들기</h1>
   <p class="muted">기사를 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
@@ -385,10 +386,10 @@ async function studentHome() {
   const done = vis.filter(isDone);
   const card = (s, d) => { const r = p[s.id], fresh = !r && !d;
     return `<button class="choice art hw${d ? " fin" : ""}" data-s="${esc(s.id)}"><span class="hwt">${fresh ? '<span class="tag new">새 숙제</span>' : ""}${d ? "" : dueTag(s.due)}<b>${esc(s.title || "제목 없음")}</b></span>
-      <span class="muted">${md(assignedOf(s))} 내줌${s.due ? ` · ${md(s.due)}까지` : ""} · ${d ? `제출했어요 ✓${evBy[s.id] ? ` · <b class="ptplus">+${pointsFor(evBy[s.id], s).sum}점</b>` : ""}` : r ? `${r.done_n}/7단계 했어요` : "아직 안 했어요"}</span></button>` };
+      <span class="muted">${md(assignedOf(s))} 내줌${s.due ? ` · ${md(s.due)}까지` : ""} · ${d ? `제출했어요 ✓${POINTS_ON && evBy[s.id] ? ` · <b class="ptplus">+${pointsFor(evBy[s.id], s).sum}점</b>` : ""}` : r ? `${r.done_n}/7단계 했어요` : "아직 안 했어요"}</span></button>` };
   const recent = done.slice(0, 5), old = done.slice(5);
   app.innerHTML = `<h1>${esc(me.name)}, 반가워요!</h1>
-  <div class="ptbox"><span>⭐ 내 포인트</span><b>${earned - spent}<small>점</small></b><span class="muted">모은 ${earned} · 선물로 쓴 ${spent}</span></div>
+  ${POINTS_ON ? `<div class="ptbox"><span>⭐ 내 포인트</span><b>${earned - spent}<small>점</small></b><span class="muted">모은 ${earned} · 선물로 쓴 ${spent}</span></div>` : ""}
   <h2 class="hwh">해야 할 숙제 <span class="cnt">${todo.length}</span></h2>
   ${todo.length ? todo.map((s) => card(s, 0)).join("") : '<p class="note">해야 할 숙제를 다 했어요. 잘했어요! 🎉</p>'}
   ${done.length ? `<details class="hwd"${todo.length ? "" : " open"}><summary>다 한 숙제 <span class="cnt">${done.length}</span></summary>
@@ -463,7 +464,7 @@ async function studentView(set, preview) {
       const cards = (set.cards || []).filter((c) => c.title || c.text), showCards = cards.length && (st.done[6] || preview);
       const fbBox = !live ? "" : evalBusy ? '<div class="card fbx"><span class="spin"></span>선생님께 제출하고 있어요…</div>'
         : evalErr ? `<div class="card fbx"><p class="err">${esc(evalErr)}</p><div class="btns"><button id="resub">다시 제출하기</button></div></div>`
-        : fb ? `<div class="card fbx"><h3>📝 선생님께 제출했어요</h3><p>👍 ${esc(fb.praise)}</p><p>👉 ${esc(fb.next)}</p>${ev ? (() => { const pt = pointsFor(ev, set); return `<p class="ptget">⭐ 포인트 <b>+${pt.sum}점</b> <span class="muted">(${pt.time ? `마감 지킴 +${pt.time}` : "마감이 지나 제출 +0"} · 글 점수 ${pt.pct}점 +${pt.score})</span></p>` })() : ""}${note ? `<p class="model"><b>선생님 한마디</b><br>${esc(note)}</p>` : ""}</div>`
+        : fb ? `<div class="card fbx"><h3>📝 선생님께 제출했어요</h3><p>👍 ${esc(fb.praise)}</p><p>👉 ${esc(fb.next)}</p>${POINTS_ON && ev ? (() => { const pt = pointsFor(ev, set); return `<p class="ptget">⭐ 포인트 <b>+${pt.sum}점</b> <span class="muted">(${pt.time ? `마감 지킴 +${pt.time}` : "마감이 지나 제출 +0"} · 글 점수 ${pt.pct}점 +${pt.score})</span></p>` })() : ""}${note ? `<p class="model"><b>선생님 한마디</b><br>${esc(note)}</p>` : ""}</div>`
         : st.done[6] ? '<div class="card fbx"><p>아직 제출하지 않았어요.</p><div class="btns"><button id="resub">제출하기</button></div></div>' : "";
       body = fbBox + (showCards ? `<h2>📖 기사 한눈에 보기</h2><p class="muted">옆으로 넘기며 오늘 읽은 기사를 정리해 보세요.</p>
       <div class="cn" id="cn">${cards.map((c, i) => `<section class="cnc c${i % 4}" aria-label="${i + 1}번째 카드"><span class="cnn">${i + 1} / ${cards.length}</span><div class="cne" aria-hidden="true">${esc(c.emoji)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></section>`).join("")}</div>
