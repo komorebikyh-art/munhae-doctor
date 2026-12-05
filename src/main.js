@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { filesToPages } from "./pages.js";
 
 const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 const STU_DOMAIN = import.meta.env.VITE_STUDENT_EMAIL_DOMAIN || "students.example.com";
@@ -103,7 +104,9 @@ function teacherView() {
   <h1>오늘 기사로 복습 세트 만들기</h1>
   <p class="muted">기사를 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
   <div class="card">
-    <label for="art">기사 본문</label>
+    <div class="srcrow"><label for="art" style="margin:0">기사 본문</label>
+      <span class="filebtn"><button type="button" class="small ghost" id="ocrBtn">📄 PDF·사진에서 글 가져오기</button><input type="file" id="ocrFile" accept="application/pdf,image/*" multiple hidden></span></div>
+    <p class="muted" id="ocrMsg" style="margin:4px 0 6px">글을 붙여 넣거나, 책·신문을 스캔한 PDF나 사진을 올리면 AI가 글로 바꿔 아래 칸에 넣어 줘요.</p>
     <textarea id="art" style="min-height:220px" placeholder="어린이 신문 기사 본문을 붙여 넣어 주세요.">${esc(form.article)}</textarea>
     <div class="grid2">
       <div><label for="src">출처 (신문 이름, 날짜)</label><input id="src" value="${esc(form.source)}" placeholder="예: 어린이신문 2026.12.3"></div>
@@ -124,6 +127,39 @@ function teacherView() {
   bindTabs();
   const sync = () => { form.article = $("#art").value; form.source = $("#src").value; form.grade = $("#gr").value; LS.set("mhd-form", form) };
   ["#art", "#src", "#gr"].forEach((s) => $(s).addEventListener("input", sync));
+  $("#ocrBtn").onclick = () => $("#ocrFile").click();
+  $("#ocrFile").onchange = async (e) => {
+    const files = [...e.target.files]; e.target.value = "";
+    if (!files.length) return;
+    const btn = $("#ocrBtn"), msg = $("#ocrMsg"), art = $("#art"), gen = $("#gen");
+    btn.disabled = true; gen.disabled = true;
+    const say = (t, bad) => { msg.textContent = t; msg.className = bad ? "err" : "muted" };
+    const out = []; let batch = [], done = 0, cut = false;
+    const flush = async (total) => {
+      if (!batch.length) return;
+      say(`${done + 1}~${done + batch.length}쪽 글자를 읽는 중… (전체 ${total}쪽)`);
+      const r = await api("/api/transcribe", "POST", { images: batch });
+      out.push(r.text); cut = cut || r.cut; done += batch.length; batch = [];
+    };
+    try {
+      say("파일을 여는 중…");
+      const { total, skipped } = await filesToPages(files, 30, async (b64, i, n) => {
+        batch.push(b64);
+        if (batch.length === 3 || batch.reduce((a, x) => a + x.length, 0) > 3_000_000) await flush(n);
+        else say(`${i + 1}/${n}쪽 준비 중…`);
+      });
+      await flush(total);
+      if (!total) throw new Error("PDF나 사진 파일만 올릴 수 있어요.");
+      const text = out.join("\n\n").trim();
+      art.value = (art.value.trim() ? art.value.trimEnd() + "\n\n" : "") + text; sync();
+      say(`${total}쪽을 글로 바꿨어요.${skipped ? ` (30쪽이 넘어 ${skipped}쪽은 뺐어요)` : ""}${cut ? " 글이 길어 끝이 잘렸을 수 있어요." : ""} 틀린 글자가 없는지 확인하고 고쳐 주세요.`);
+      art.focus(); art.scrollTop = art.scrollHeight;
+    } catch (err) {
+      if (out.length) { art.value = (art.value.trim() ? art.value.trimEnd() + "\n\n" : "") + out.join("\n\n"); sync() }
+      say((out.length ? `${done}쪽까지만 가져왔어요. ` : "") + (err.message || "파일을 읽지 못했어요."), true);
+    }
+    btn.disabled = false; gen.disabled = false;
+  };
   $("#gen").onclick = async () => {
     sync(); errMsg = "";
     if (form.article.trim().length < 80) { errMsg = "기사 본문을 80자 이상 붙여 넣어 주세요."; return teacherView() }
@@ -310,7 +346,10 @@ async function studentView(set, preview) {
       <div class="bar"><i style="width:${Math.round((doneN / 7) * 100)}%"></i></div>
       <nav class="steps">${STEPS.map((n, i) => `<button class="${i === s ? "on" : ""} ${st.done[i] ? "done" : ""}" data-go="${i}">${i < 7 ? i + 1 + ". " : ""}${n}</button>`).join("")}</nav>
       ${body}
+      ${s >= 1 && s <= 6 ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">📰 지문 보기</button>
+      <dialog class="peek" id="peek" aria-label="기사 다시 보기"><div class="peekhd"><b>${esc(set.title)}</b><button class="small ghost" id="peekX">닫기</button></div><div class="clip">${marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div></dialog>` : ""}
       <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < 7 ? `<button id="nextS">${s === 6 ? "다 했어요" : "다음"}</button>` : ""}</div>`;
+    if ($("#peekBtn")) { const d = $("#peek"); $("#peekBtn").onclick = () => d.showModal(); $("#peekX").onclick = () => d.close(); d.onclick = (e) => { if (e.target === d) d.close() } }
     app.querySelector(".steps .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
     $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });

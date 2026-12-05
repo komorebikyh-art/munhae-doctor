@@ -101,3 +101,13 @@ body.auth .wrap{min-height:100vh;display:grid;place-items:center;padding:24px 16
 .steps button:hover:not(:disabled):not(.on){background:var(--blueSoft)}
 .steps button.on:hover{background:var(--blue)}
 button.del:hover:not(:disabled){background:var(--noSoft)}
+/* PDF·사진 가져오기 */
+.srcrow{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
+p.err#ocrMsg{margin:6px 0}
+/* 학생: 지문 보기 */
+.peekbtn{position:fixed;right:max(16px,calc(50vw - 430px + 16px));bottom:20px;z-index:5;border-radius:999px;box-shadow:0 8px 22px rgba(11,45,178,.3);padding:10px 20px}
+.peek{width:min(760px,calc(100vw - 24px));max-height:min(86vh,900px);border:0;border-radius:16px;padding:0;background:var(--bg);color:var(--ink);box-shadow:0 20px 50px rgba(11,45,178,.25)}
+.peek::backdrop{background:rgba(29,36,51,.45)}
+.peekhd{position:sticky;top:0;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;background:var(--yellow);color:var(--blue);z-index:1}
+.peek .clip{margin:16px;transform:none}
+.wrap{padding-bottom:110px}
