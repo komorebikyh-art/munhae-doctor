@@ -148,3 +148,12 @@ p.err#ocrMsg{margin:6px 0}
 .hwd{margin-top:26px}.hwd>summary{cursor:pointer;font-weight:800;font-size:19px;padding:8px 0;display:flex;align-items:center;gap:8px;list-style:none}
 .hwd>summary::before{content:"▸";color:var(--sub)}.hwd[open]>summary::before{content:"▾"}
 .hwd.sub{margin-top:10px}.hwd.sub>summary{font-size:15px;font-weight:600;color:var(--sub)}
+/* 포인트 */
+.ptbox{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;background:#fff;border:2px solid var(--yellow);border-radius:16px;padding:12px 16px;margin:12px 0 4px}
+.ptbox>span:first-child{font-weight:800;color:var(--blue)}.ptbox b{font-size:26px;color:var(--blue)}.ptbox small,.ptn small{font-size:14px;margin-left:2px}
+.ptbox .muted{flex-basis:100%;font-size:14px}
+.ptrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--line)}.ptrow:last-child{border-bottom:0}
+.ptrow .t{flex:1;min-width:180px}.ptn{font-size:24px;font-weight:800;color:var(--blue)}
+.ptrow .pwbox{flex-basis:100%}
+.ptplus{color:#8a5a00}.ptget{background:#fff8e1;border-radius:12px;padding:10px 12px}
+.pwbox[hidden]{display:none}.ptrow .pwbox{display:flex;flex-wrap:wrap}.ptrow .pwbox input+input{width:180px}

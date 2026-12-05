@@ -65,7 +65,9 @@ export default async function handler(req, res) {
     const out = JSON.parse(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
     const total = RUBRIC.reduce((a, r) => a + (out.items?.[r.key]?.score || 0), 0);
     const now = new Date().toISOString();
-    const { error } = await sb.from("evals").upsert({ student_id: user.id, set_id: setId, result: out, total, submitted_at: now, updated_at: now });
+    // 처음 제출한 시각은 그대로 둔다(납기 포인트 판정용)
+    const { data: prev } = await sb.from("evals").select("submitted_at").eq("student_id", user.id).eq("set_id", setId).maybeSingle();
+    const { error } = await sb.from("evals").upsert({ student_id: user.id, set_id: setId, result: out, total, submitted_at: prev?.submitted_at || now, updated_at: now });
     if (error) { console.error("[evaluate] save", error.code); return send(res, 500, { error: "평가를 저장하지 못했어요." }) }
     return send(res, 200, { praise: out.praise, next: out.next, total, max: MAX });
   } catch (e) {
