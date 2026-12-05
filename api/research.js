@@ -68,7 +68,9 @@ export default async function handler(req, res) {
       if (clip(motion, 300).trim().length < 5) return send(res, 400, { error: "논제가 없어요." });
       const t = await run(client, BOX_SYSTEM(clip(motion, 300), grade), "자료 카드 6장을 찾아 주세요.", 6);
       if (!t) return send(res, 422, { error: "자료를 찾지 못했어요. 다시 눌러 주세요." });
-      const facts = (pickJson(t).facts || []).filter((f) => f && okUrl(f.url) && (f.side === "pro" || f.side === "con")).slice(0, 8)
+      const raw = pickJson(t).facts || [];
+      console.log("[research] box raw", raw.length, raw.map((f) => { try { return f.side + ":" + new URL(f.url).hostname } catch { return f.side + ":bad" } }).join(" "), raw.length ? "" : t.slice(0, 300).replace(/\s+/g, " "));
+      const facts = raw.filter((f) => f && okUrl(f.url) && (f.side === "pro" || f.side === "con")).slice(0, 8)
         .map((f) => ({ side: f.side, title: clip(f.title, 30), fact: clip(f.fact, 300), source: clip(f.source, 40), url: clip(f.url, 500) }));
       return send(res, 200, { facts });
     }
