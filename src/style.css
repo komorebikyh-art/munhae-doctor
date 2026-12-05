@@ -136,3 +136,15 @@ p.err#ocrMsg{margin:6px 0}
 .pwbox{display:inline-flex;gap:6px;align-items:center}.pwbox input{width:110px;padding:6px 10px}
 
 @media(max-width:480px){.top{padding:8px 12px}.top .row{gap:8px}.top .brand{font-size:17px;gap:6px}.top .brand img.eumh{height:20px}.top .brand i{height:16px;margin:0 2px}#topNav{font-size:13px}#topNav .small{padding:6px 10px}}
+/* 숙제 목록 */
+.hwh{display:flex;align-items:center;gap:8px;margin:22px 0 10px}
+.cnt{display:inline-block;min-width:24px;padding:1px 8px;border-radius:999px;background:var(--blue);color:#fff;font-size:14px;font-weight:700;text-align:center}
+.hw .hwt{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.hw.fin{opacity:.8}
+.tag.new{background:var(--yellow);color:var(--blue);border-color:var(--yellow);font-weight:700}
+.tag.late{background:#fdecec;color:#b42318;border-color:#f4c7c3;font-weight:700}
+.tag.due0{background:#fff4d6;color:#8a5a00;border-color:#ffd77a;font-weight:700}
+.tag.dueN{background:#eef2ff;color:var(--blue);border-color:#d5ddfb;font-weight:700}
+.hwd{margin-top:26px}.hwd>summary{cursor:pointer;font-weight:800;font-size:19px;padding:8px 0;display:flex;align-items:center;gap:8px;list-style:none}
+.hwd>summary::before{content:"▸";color:var(--sub)}.hwd[open]>summary::before{content:"▾"}
+.hwd.sub{margin-top:10px}.hwd.sub>summary{font-size:15px;font-weight:600;color:var(--sub)}

@@ -19,7 +19,14 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due"];
+/* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const today = () => ymd(new Date());
+const assignedOf = (s) => s.assigned || (s.createdAt ? ymd(new Date(s.createdAt)) : today());
+const md = (ds) => { if (!ds) return ""; const [, m, d] = ds.split("-"); const w = "일월화수목금토"[new Date(ds + "T00:00").getDay()]; return `${+m}/${+d}(${w})` };
+const daysLeft = (ds) => Math.round((new Date(ds + "T00:00") - new Date(today() + "T00:00")) / 864e5);
+const dueTag = (ds) => { if (!ds) return ""; const n = daysLeft(ds); return n < 0 ? '<span class="tag late">마감 지났어요</span>' : n === 0 ? '<span class="tag due0">오늘까지</span>' : `<span class="tag ${n <= 2 ? "due0" : "dueN"}">D-${n}</span>` };
 const fromRow = (r) => ({ id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
 function normCards(x) {
   const s = (v) => (typeof v === "string" ? v.trim() : "");
@@ -42,7 +49,7 @@ function normalize(o) {
 async function loadSets() {
   const { data, error } = await sb.from("sets").select("*").order("created_at", { ascending: false });
   if (error) throw error;
-  sets = data.map(fromRow);
+  sets = data.map(fromRow).sort((a, b) => assignedOf(b).localeCompare(assignedOf(a)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
 }
 async function loadStudents() {
   const { data } = await sb.from("profiles").select("id,name,login_id,created_at").eq("role", "student").order("name");
@@ -125,7 +132,7 @@ function teacherView() {
   </div>
   <h2 style="margin-top:34px">저장한 세트</h2>
   <div class="card">${sets.length ? sets.map((s) => `
-    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}<br><span class="muted">${esc(s.grade)}학년 · ${esc(new Date(s.createdAt).toLocaleDateString("ko-KR"))}</span></span>
+    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}</span></span>
     <button class="small" data-res="${esc(s.id)}">학생 결과</button>
     <button class="small ghost" data-open="${esc(s.id)}">미리 보기</button>
     <button class="small ghost" data-edit="${esc(s.id)}">고치기</button>
@@ -175,7 +182,7 @@ function teacherView() {
     try {
       const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade }));
       if (!n.vocab.length || !n.quiz.length) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
-      draft = { id: crypto.randomUUID(), article: form.article.trim(), source: form.source.trim(), grade: form.grade, published: true, ...n, isNew: true };
+      draft = { id: crypto.randomUUID(), article: form.article.trim(), source: form.source.trim(), grade: form.grade, published: true, ...n, assigned: today(), due: "", isNew: true };
     } catch (e) { errMsg = e.message }
     clearInterval(tk); busy = false; teacherView(); scrollTo(0, 0);
   };
@@ -199,7 +206,10 @@ function editorView() {
   app.innerHTML = `
   <h1>학습 세트 확인하기</h1>
   <p class="muted">AI가 만든 내용이에요. 틀리거나 어려운 곳을 고치고, 필요 없는 문제는 빼 주세요.</p>
-  <div class="card">${field("title", d.title, "제목")}</div>
+  <div class="card">${field("title", d.title, "제목")}
+    <div class="grid2"><div><label for="dAs">숙제 내준 날</label><input type="date" id="dAs" value="${esc(d.assigned || assignedOf(d))}"></div>
+    <div><label for="dDue">제출 마감일</label><input type="date" id="dDue" value="${esc(d.due || "")}"></div></div>
+    <p class="muted" style="margin:6px 0 0">내준 날을 앞으로의 날짜로 하면 그날부터 학생에게 보여요. 마감일은 비워 둬도 돼요.</p></div>
   <div class="card"><h3>1. 낱말 (${d.vocab.length}개)</h3>${d.vocab.map((v, i) => `<div class="item"><div class="hd"><b>${esc(v.word)}</b><button class="del" data-del="vocab.${i}">빼기</button></div>
     <div class="grid2"><div>${field(`vocab.${i}.word`, v.word, "낱말")}</div><div>${field(`vocab.${i}.hanja`, v.hanja, "한자")}</div></div>
     ${field(`vocab.${i}.meaning`, v.meaning, "뜻 (정답)")}${field(`vocab.${i}.example`, v.example, "예문")}
@@ -221,6 +231,8 @@ function editorView() {
     const ks = el.dataset.p.split("."); let o = draft; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks.at(-1)] = el.value;
   }));
   app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.del.split("."); draft[k].splice(+i, 1); editorView() }));
+  $("#dAs").onchange = (e) => (draft.assigned = e.target.value || today());
+  $("#dDue").onchange = (e) => (draft.due = e.target.value);
   $("#cancel").onclick = () => { draft = null; errMsg = ""; teacherView() };
   $("#prev").onclick = () => studentView(draft, true);
   $("#mkCards") && ($("#mkCards").onclick = async () => {
@@ -230,6 +242,8 @@ function editorView() {
     editorView();
   });
   $("#save").onclick = async () => {
+    if (!draft.assigned) draft.assigned = assignedOf(draft);
+    if (draft.due && draft.due < draft.assigned) { errMsg = "마감일이 내준 날보다 앞서요. 날짜를 확인해 주세요."; return editorView() }
     const b = $("#save"); b.disabled = true; b.textContent = "저장 중…";
     const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true,
       content: Object.fromEntries(CONTENT_KEYS.map((k) => [k, draft[k]])), updated_at: new Date().toISOString() };
@@ -315,10 +329,25 @@ function studentNav() {
 }
 async function studentHome() {
   studentNav();
-  const { data: rows } = await sb.from("progress").select("set_id,done_n").eq("student_id", me.id);
+  const [{ data: rows }, { data: evs }] = await Promise.all([
+    sb.from("progress").select("set_id,done_n").eq("student_id", me.id),
+    sb.from("evals").select("set_id").eq("student_id", me.id)]);
   const p = Object.fromEntries((rows || []).map((r) => [r.set_id, r]));
-  app.innerHTML = `<h1>${esc(me.name)}, 반가워요!</h1><p class="muted">복습할 기사를 골라 보세요.</p>
-  ${sets.length ? sets.map((s) => { const r = p[s.id]; return `<button class="choice art" data-s="${esc(s.id)}"><b>${esc(s.title || "제목 없음")}</b><span class="muted">${r ? (r.done_n >= 7 ? "다 했어요 ✓" : `${r.done_n}/7단계 했어요`) : "아직 안 했어요"}</span></button>` }).join("") : '<p class="note">아직 복습할 기사가 없어요.</p>'}`;
+  const sent = new Set((evs || []).map((r) => r.set_id));
+  const t = today(), vis = sets.filter((s) => assignedOf(s) <= t);
+  const isDone = (s) => sent.has(s.id) || (p[s.id]?.done_n ?? 0) >= 7;
+  const todo = vis.filter((s) => !isDone(s)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || assignedOf(b).localeCompare(assignedOf(a)));
+  const done = vis.filter(isDone);
+  const card = (s, d) => { const r = p[s.id], fresh = !r && !d;
+    return `<button class="choice art hw${d ? " fin" : ""}" data-s="${esc(s.id)}"><span class="hwt">${fresh ? '<span class="tag new">새 숙제</span>' : ""}${d ? "" : dueTag(s.due)}<b>${esc(s.title || "제목 없음")}</b></span>
+      <span class="muted">${md(assignedOf(s))} 내줌${s.due ? ` · ${md(s.due)}까지` : ""} · ${d ? "제출했어요 ✓" : r ? `${r.done_n}/7단계 했어요` : "아직 안 했어요"}</span></button>` };
+  const recent = done.slice(0, 5), old = done.slice(5);
+  app.innerHTML = `<h1>${esc(me.name)}, 반가워요!</h1>
+  <h2 class="hwh">해야 할 숙제 <span class="cnt">${todo.length}</span></h2>
+  ${todo.length ? todo.map((s) => card(s, 0)).join("") : '<p class="note">해야 할 숙제를 다 했어요. 잘했어요! 🎉</p>'}
+  ${done.length ? `<details class="hwd"${todo.length ? "" : " open"}><summary>다 한 숙제 <span class="cnt">${done.length}</span></summary>
+    ${recent.map((s) => card(s, 1)).join("")}
+    ${old.length ? `<details class="hwd sub"><summary>지난 숙제 ${old.length}개 더 보기</summary>${old.map((s) => card(s, 1)).join("")}</details>` : ""}</details>` : ""}`;
   app.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => (location.hash = "s-" + b.dataset.s)));
 }
 const STEPS = ["기사 읽기", "낱말", "내용 확인", "주제", "요약", "중요한 점", "배운 점", "끝"];
