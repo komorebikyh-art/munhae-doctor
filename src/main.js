@@ -601,7 +601,7 @@ async function studentView(set, preview) {
       else if (s === 2) body = `<h2>주장 세우기</h2>${motionBox}
         <div class="card tip"><b>주장 → 이유 → 근거</b><br>주장은 내 생각 한 문장, 이유는 '왜냐하면', 근거는 이유가 맞다는 증거(지문 속 사실이나 내 경험)예요.</div>
         ${helps.length ? `<div class="card"><h3>💡 생각 도우미</h3>${helps.map((h) => `<p>· ${esc(h)}</p>`).join("")}</div>` : ""}
-        <div class="card"><h3>내 주장</h3>${ta("dclaim", "claim", `나는 '${set.motion}'에 ${sideName}합니다.`, 60)}</div>
+        <div class="card"><h3>내 주장</h3>${ta("dclaim", "claim", `나는 '${(set.motion || "").replace(/[.。]\s*$/, "")}'에 ${sideName}합니다.`, 60)}</div>
         <div class="card"><h3>이유 1</h3>${ta("dr1", "r1", "왜냐하면 …", 60)}<label style="margin-top:8px">근거 1 (지문 속 사실이나 내 경험)</label>${ta("de1", "e1", "예를 들어 …", 60)}</div>
         <div class="card"><h3>이유 2</h3>${ta("dr2", "r2", "또 …", 60)}<label style="margin-top:8px">근거 2</label>${ta("de2", "e2", "실제로 …", 60)}</div>`;
       else if (s === 3) body = `<h2>상대 생각해 보기</h2>${motionBox}
