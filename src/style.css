@@ -163,3 +163,10 @@ textarea.psg{min-height:260px;line-height:1.7}
 .seg{display:flex;flex-wrap:wrap;gap:8px}.seg label{display:flex;align-items:center;gap:6px;padding:8px 14px;border:1px solid var(--line);border-radius:999px;background:#fff;font-weight:600;cursor:pointer}.seg input{width:18px;height:18px}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}.pick{display:flex;align-items:center;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-weight:600}.pick input{width:18px;height:18px}.pick .muted{font-weight:400;font-size:13px}
 #pickBox[hidden]{display:none}
+/* 말로 답하기 */
+.micbox{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.mic{background:#fff;color:var(--blue);border:2px solid var(--blue);border-radius:999px;padding:8px 16px;font-weight:700;min-height:44px}
+.mic:hover:not(:disabled){background:var(--blueSoft);color:var(--blue)}
+.mic.on{background:#d92d20;border-color:#d92d20;color:#fff;animation:micp 1.2s ease-in-out infinite}.mic.on:hover{background:#b42318;color:#fff}
+@keyframes micp{50%{box-shadow:0 0 0 8px rgba(217,45,32,.18)}}
+@media(prefers-reduced-motion:reduce){.mic.on{animation:none}}

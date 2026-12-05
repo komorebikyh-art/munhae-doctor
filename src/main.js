@@ -461,6 +461,37 @@ async function studentView(set, preview) {
     let cls = "choice"; if (picked != null) { if (o === answer) cls += " ok"; else if (i === picked) cls += " no" }
     return `<button class="${cls}" data-c="${id}" data-i="${i}" ${picked != null ? "disabled" : ""}>${esc(o)}</button>` }).join("") +
     (picked != null ? `<div class="fb ${opts[picked] === answer ? "ok" : "no"}">${opts[picked] === answer ? "맞았어요!" : "아쉬워요. 초록색이 정답이에요."}${explain ? " " + esc(explain) : ""}</div>` : "");
+  /* 🎤 말로 답하기: 브라우저 내장 음성 인식(무료, 녹음 파일은 저장하지 않고 글자만 남김) */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const MIC = { tw: "topicW", sm: "sum", im: "imp", le: "learn" };
+  let rec = null, recId = null, micMsg = "";
+  const stopMic = () => { if (rec) { const r = rec; rec = null; recId = null; try { r.stop() } catch {} } };
+  const startMic = (id) => {
+    stopMic(); micMsg = "";
+    const r = new SR(); r.lang = "ko-KR"; r.continuous = true; r.interimResults = true;
+    const ta0 = $("#" + id), base0 = ta0.value; let base = base0 && !/\s$/.test(base0) ? base0 + " " : base0, fin = "";
+    r.onresult = (e) => {
+      let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t.trim() + " "; else interim += t }
+      const ta = $("#" + id); if (!ta) return;
+      ta.value = (base + fin + interim).replace(/\s+$/, interim ? "" : " ").trimStart();
+      st[MIC[id]] = ta.value.trim(); st.voice = { ...(st.voice || {}), [MIC[id]]: 1 }; save();
+      ta.dispatchEvent(new Event("input"));
+    };
+    r.onerror = (e) => { micMsg = e.error === "not-allowed" || e.error === "service-not-allowed" ? "마이크를 쓸 수 있게 허락해 주세요. (주소창 옆 자물쇠 → 마이크 허용)" : e.error === "no-speech" ? "소리가 들리지 않았어요. 다시 눌러 말해 보세요." : "음성 인식이 잠깐 멈췄어요. 다시 눌러 주세요."; };
+    r.onend = () => { if (rec === r) { rec = null; recId = null } attachMics() };
+    rec = r; recId = id; r.start(); attachMics();
+  };
+  const attachMics = () => {
+    Object.keys(MIC).forEach((id) => {
+      const ta = $("#" + id); if (!ta) return;
+      let box = ta.nextElementSibling?.classList?.contains("micbox") ? ta.nextElementSibling : null;
+      if (!box) { box = document.createElement("div"); box.className = "micbox"; ta.after(box) }
+      if (!SR) { box.innerHTML = '<span class="muted">🎤 이 브라우저에서는 말로 답하기를 쓸 수 없어요. 크롬이나 사파리로 열어 보세요.</span>'; return }
+      const on = recId === id;
+      box.innerHTML = `<button type="button" class="mic${on ? " on" : ""}">${on ? "■ 그만 말하기" : "🎤 말로 답하기"}</button><span class="muted">${on ? "듣고 있어요… 또박또박 말해 보세요." : micMsg && !rec ? esc(micMsg) : "말한 내용이 글로 바뀌어요. 바뀐 글은 고칠 수 있어요."}</span>`;
+      box.querySelector("button").onclick = () => (on ? stopMic() : startMic(id));
+    });
+  };
   const draw = () => {
     const y0 = scrollY;
     const s = st.step, doneN = Object.keys(st.done).length;
@@ -511,9 +542,10 @@ async function studentView(set, preview) {
       cn.addEventListener("scroll", () => { $("#cnI").textContent = `${Math.min(n, idx() + 1)} / ${n}` }, { passive: true }) }
     { const on = app.querySelector(".steps .on"), bar = on?.parentElement; if (bar) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2 }
     scrollTo(0, y0);
-    app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
-    $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });
-    $("#nextS") && ($("#nextS").onclick = () => { st.done[s] = 1; st.step++; save(); if (s === 6 && live) submit(); draw(); scrollTo(0, 0) });
+    attachMics();
+    app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { stopMic(); st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
+    $("#prevS") && ($("#prevS").onclick = () => { stopMic(); st.step--; save(); draw(); scrollTo(0, 0) });
+    $("#nextS") && ($("#nextS").onclick = () => { stopMic(); st.done[s] = 1; st.step++; save(); if (s === 6 && live) submit(); draw(); scrollTo(0, 0) });
     $("#resub") && ($("#resub").onclick = () => submit());
     app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const c = b.dataset.c, i = +b.dataset.i;
       if (c === "t") st.topicC = i; else st[c[0]][+c.slice(1)] = i; save(); draw() }));
