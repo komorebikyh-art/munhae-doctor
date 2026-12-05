@@ -787,3 +787,21 @@ async function boot() {
 }
 addEventListener("hashchange", () => me && route());
 boot();
+
+/* 새 버전 알림: 배포가 바뀌면 화면 위에 새로고침 안내를 띄운다(쓰던 내용은 기기에 저장돼 있음) */
+{
+  const mine = [...document.scripts].map((s) => s.src.match(/\/assets\/index-[^/]+\.js/)?.[0]).find(Boolean);
+  const check = async () => {
+    if (!mine || document.hidden || document.getElementById("newver")) return;
+    try {
+      const h = await fetch("/?v=" + Date.now(), { cache: "no-store" }).then((r) => r.text());
+      const live = h.match(/\/assets\/index-[^"]+\.js/)?.[0];
+      if (live && live !== mine) {
+        const b = document.createElement("button"); b.id = "newver"; b.className = "newver";
+        b.textContent = "✨ 새 버전이 있어요. 눌러서 새로고침"; b.onclick = () => location.reload();
+        document.body.appendChild(b);
+      }
+    } catch {}
+  };
+  setInterval(check, 5 * 60 * 1000); addEventListener("visibilitychange", () => !document.hidden && check());
+}

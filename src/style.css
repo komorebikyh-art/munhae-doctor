@@ -202,3 +202,4 @@ textarea.psg{min-height:260px;line-height:1.7}
 .fact p{margin:4px 0}.fact a{font-size:14px;color:var(--blue);margin-right:8px}.fact .btns{margin:6px 0 0}
 .qa .q{font-weight:700;margin:10px 0 0}
 .askrow{display:flex;gap:8px;margin-top:8px}.askrow input{flex:1;min-width:0}
+.newver{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;background:var(--blue);color:#fff;border:0;border-radius:999px;padding:10px 18px;font-weight:700;box-shadow:0 6px 20px rgba(11,45,178,.3)}
