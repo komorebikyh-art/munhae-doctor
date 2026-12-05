@@ -25,11 +25,13 @@ const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned
 /* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => ymd(new Date());
+const forSet = (s) => (s.assignees ? students.filter((x) => s.assignees.includes(x.id)) : students);
+const whoLabel = (s) => { if (!s.assignees) return "전체 학생"; const n = forSet(s); return n.length ? (n.length <= 3 ? n.map((x) => x.name).join(", ") : `${n.slice(0, 2).map((x) => x.name).join(", ")} 외 ${n.length - 2}명`) : "배정한 학생 없음" };
 const assignedOf = (s) => s.assigned || (s.createdAt ? ymd(new Date(s.createdAt)) : today());
 const md = (ds) => { if (!ds) return ""; const [, m, d] = ds.split("-"); const w = "일월화수목금토"[new Date(ds + "T00:00").getDay()]; return `${+m}/${+d}(${w})` };
 const daysLeft = (ds) => Math.round((new Date(ds + "T00:00") - new Date(today() + "T00:00")) / 864e5);
 const dueTag = (ds) => { if (!ds) return ""; const n = daysLeft(ds); return n < 0 ? '<span class="tag late">마감 지났어요</span>' : n === 0 ? '<span class="tag due0">오늘까지</span>' : `<span class="tag ${n <= 2 ? "due0" : "dueN"}">D-${n}</span>` };
-const fromRow = (r) => ({ id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
+const fromRow = (r) => ({ assignees: r.assignees ?? null, id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
 function normCards(x) {
   const s = (v) => (typeof v === "string" ? v.trim() : "");
   return (Array.isArray(x) ? x.slice(0, 8) : []).map((c) => ({ emoji: s(c?.emoji).slice(0, 16), title: s(c?.title), text: s(c?.text) })).filter((c) => c.title || c.text);
@@ -137,7 +139,7 @@ function teacherView() {
   </div>
   <h2 style="margin-top:34px">저장한 세트</h2>
   <div class="card">${sets.length ? sets.map((s) => `
-    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}</span></span>
+    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}<br>👥 ${esc(whoLabel(s))}</span></span>
     <button class="small" data-res="${esc(s.id)}">학생 결과</button>
     <button class="small ghost" data-open="${esc(s.id)}">미리 보기</button>
     <button class="small ghost" data-edit="${esc(s.id)}">고치기</button>
@@ -216,6 +218,13 @@ function editorView() {
     <div class="grid2"><div><label for="dAs">숙제 내준 날</label><input type="date" id="dAs" value="${esc(d.assigned || assignedOf(d))}"></div>
     <div><label for="dDue">제출 마감일</label><input type="date" id="dDue" value="${esc(d.due || "")}"></div></div>
     <p class="muted" style="margin:6px 0 0">내준 날을 앞으로의 날짜로 하면 그날부터 학생에게 보여요. 마감일은 비워 둬도 돼요.</p></div>
+  <div class="card"><h3>받을 학생</h3>
+    <div class="seg"><label><input type="radio" name="who" value="all" ${d.assignees ? "" : "checked"}> 전체 학생</label><label><input type="radio" name="who" value="pick" ${d.assignees ? "checked" : ""}> 골라서 보내기</label></div>
+    <div id="pickBox" ${d.assignees ? "" : "hidden"}>
+      ${students.length ? `<div class="btns" style="margin:8px 0"><button class="small ghost" id="pkAll" type="button">모두 고르기</button><button class="small ghost" id="pkNone" type="button">모두 빼기</button><span class="muted" id="pkN"></span></div>
+      <div class="picks">${students.map((x) => `<label class="pick"><input type="checkbox" data-pk="${esc(x.id)}" ${d.assignees?.includes(x.id) ? "checked" : ""}> ${esc(x.name)} <span class="muted">${esc(x.login_id)}</span></label>`).join("")}</div>` : '<p class="muted">학생 계정이 아직 없어요. \'학생 계정\' 탭에서 먼저 만들어 주세요.</p>'}
+    </div>
+    <p class="muted" style="margin:6px 0 0">'전체 학생'은 나중에 새로 만든 학생에게도 보여요. 고른 학생에게만 숙제 목록에 나타나요.</p></div>
   <div class="card"><h3>지문 <span class="muted" style="font-weight:400;font-size:15px">${esc(d.grade)}학년 · ${(d.article || "").replace(/\s/g, "").length}자${d.original ? " · 학년에 맞게 다듬음" : ""}</span></h3>
     <textarea data-p="article" class="psg">${esc(d.article)}</textarea>
     ${d.original ? `<details class="orig"><summary>원문 기사 보기</summary><div class="clip">${esc(d.original).replace(/\n/g, "<br>")}</div></details>` : ""}
@@ -241,6 +250,12 @@ function editorView() {
     const ks = el.dataset.p.split("."); let o = draft; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks.at(-1)] = el.value;
   }));
   app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.del.split("."); draft[k].splice(+i, 1); editorView() }));
+  const pkSync = () => { draft.assignees = [...app.querySelectorAll("[data-pk]:checked")].map((c) => c.dataset.pk); $("#pkN") && ($("#pkN").textContent = `${draft.assignees.length}명 골랐어요`) };
+  app.querySelectorAll('[name="who"]').forEach((r) => (r.onchange = () => { const pick = r.value === "pick" && r.checked; if (r.checked) { $("#pickBox").hidden = !pick; if (pick) pkSync(); else draft.assignees = null } }));
+  app.querySelectorAll("[data-pk]").forEach((c) => (c.onchange = pkSync));
+  $("#pkAll") && ($("#pkAll").onclick = () => { app.querySelectorAll("[data-pk]").forEach((c) => (c.checked = true)); pkSync() });
+  $("#pkNone") && ($("#pkNone").onclick = () => { app.querySelectorAll("[data-pk]").forEach((c) => (c.checked = false)); pkSync() });
+  if (draft.assignees) pkSync();
   $("#dAs").onchange = (e) => (draft.assigned = e.target.value || today());
   $("#dDue").onchange = (e) => (draft.due = e.target.value);
   $("#cancel").onclick = () => { draft = null; errMsg = ""; teacherView() };
@@ -253,9 +268,10 @@ function editorView() {
   });
   $("#save").onclick = async () => {
     if (!draft.assigned) draft.assigned = assignedOf(draft);
+    if (draft.assignees && !draft.assignees.length) { errMsg = "받을 학생을 한 명 이상 골라 주세요."; return editorView() }
     if (draft.due && draft.due < draft.assigned) { errMsg = "마감일이 내준 날보다 앞서요. 날짜를 확인해 주세요."; return editorView() }
     const b = $("#save"); b.disabled = true; b.textContent = "저장 중…";
-    const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true,
+    const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true, assignees: draft.assignees?.length ? draft.assignees : null,
       content: Object.fromEntries(CONTENT_KEYS.map((k) => [k, draft[k]])), updated_at: new Date().toISOString() };
     if (draft.isNew) row.created_by = me.id;
     const { error } = await sb.from("sets").upsert(row);
@@ -349,10 +365,10 @@ async function resultsView(id) {
   const nv = set.vocab.length, nq = set.quiz.length;
   const ans = (t) => (t ? esc(t) : '<span class="muted">안 썼어요</span>');
   const when = (t) => esc(new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }));
-  const nSub = students.filter((s) => evBy[s.id]).length;
+  const who = forSet(set), nSub = who.filter((s) => evBy[s.id]).length;
   app.innerHTML = `<div class="btns" style="margin:0 0 12px"><button class="small ghost" id="bk">← 세트 목록</button></div>
-  <h1>${esc(set.title)}</h1><p class="muted">제출 ${nSub}/${students.length}명. 이름을 누르면 쓴 글과 AI 평가가 보여요. AI 평가는 참고용이니 코멘트를 고쳐 남겨 주세요.</p>
-  ${students.length ? `<div class="card">${students.map((s) => { const r = bySid[s.id], ev = evBy[s.id]; const st = r?.state || {}, it = ev?.result?.items || {};
+  <h1>${esc(set.title)}</h1><p class="muted">받은 학생: ${esc(whoLabel(set))} · 제출 ${nSub}/${who.length}명. 이름을 누르면 쓴 글과 AI 평가가 보여요. AI 평가는 참고용이니 코멘트를 고쳐 남겨 주세요.</p>
+  ${who.length ? `<div class="card">${who.map((s) => { const r = bySid[s.id], ev = evBy[s.id]; const st = r?.state || {}, it = ev?.result?.items || {};
     return `<details class="res"><summary><b>${esc(s.name)}</b><span>${ev ? `<span class="tag ok">제출 ${when(ev.submitted_at)}</span> 글 ${ev.total}/12 · ` : r ? '<span class="tag">푸는 중</span> ' : ""}${r ? `${r.done_n}/7단계 · 낱말 ${r.v_ok}/${nv} · 내용 ${r.q_ok}/${nq}` : '<span class="muted">아직 안 했어요</span>'}</span></summary>
     ${r ? RUB.map(([k, n, f]) => `<div class="evrow"><p><b>${n}</b>${it[k] ? ` <span class="sc s${it[k].score}">${it[k].score}/3</span>` : ""}<br>${ans(st[f])}</p>${it[k]?.comment ? `<p class="evc">AI: ${esc(it[k].comment)}</p>` : ""}</div>`).join("") : ""}
     ${ev ? `<p class="model"><b>학생에게 보인 말</b><br>👍 ${esc(ev.result?.praise)}<br>👉 ${esc(ev.result?.next)}</p>

@@ -42,10 +42,10 @@ export default async function handler(req, res) {
 
   const sb = admin();
   const [{ data: set }, { data: prog }] = await Promise.all([
-    sb.from("sets").select("id,title,article,grade,content,published").eq("id", setId).maybeSingle(),
+    sb.from("sets").select("id,title,article,grade,content,published,assignees").eq("id", setId).maybeSingle(),
     sb.from("progress").select("state").eq("student_id", user.id).eq("set_id", setId).maybeSingle(),
   ]);
-  if (!set?.published) return send(res, 404, { error: "세트를 찾지 못했어요." });
+  if (!set?.published || (set.assignees && !set.assignees.includes(user.id))) return send(res, 404, { error: "세트를 찾지 못했어요." });
   const st = prog?.state;
   if (!st) return send(res, 400, { error: "저장된 답이 아직 없어요. 잠시 뒤 다시 눌러 주세요." });
 
