@@ -1,8 +1,8 @@
 // 학생 계정 만들기·비밀번호 바꾸기·삭제 (선생님만).
 // 학생은 이메일이 없으므로 "아이디@학생도메인" 형태의 내부용 이메일로 계정을 만든다. 메일은 보내지 않는다.
-import { admin, requireTeacher, denied, send, readJson } from "./_lib.js";
+import { admin, requireTeacher, denied, send, readJson, env, safe } from "./_lib.js";
 
-const DOMAIN = process.env.STUDENT_EMAIL_DOMAIN || "students.example.com";
+const DOMAIN = env("STUDENT_EMAIL_DOMAIN") || "students.example.com";
 const okId = (s) => /^[a-z0-9][a-z0-9._-]{1,29}$/.test(s);
 const okPw = (s) => /^\d{6}$/.test(s);
 
@@ -21,9 +21,9 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.admin.createUser({
       email: `${loginId}@${DOMAIN}`, password, email_confirm: true, user_metadata: { name },
     });
-    if (error) return send(res, 400, { error: /already/i.test(error.message) ? "이미 있는 아이디예요." : error.message });
+    if (error) return send(res, 400, { error: /already/i.test(error.message) ? "이미 있는 아이디예요." : safe(error.message) });
     const { error: e2 } = await sb.from("profiles").insert({ id: data.user.id, role: "student", name, login_id: loginId });
-    if (e2) { await sb.auth.admin.deleteUser(data.user.id); return send(res, 500, { error: e2.message }); }
+    if (e2) { await sb.auth.admin.deleteUser(data.user.id); return send(res, 500, { error: safe(e2.message) }); }
     return send(res, 200, { id: data.user.id, name, login_id: loginId });
   }
 
@@ -32,14 +32,14 @@ export default async function handler(req, res) {
     const { data: p } = await sb.from("profiles").select("role").eq("id", body.id).single();
     if (p?.role !== "student") return send(res, 404, { error: "학생을 찾지 못했어요." });
     const { error } = await sb.auth.admin.updateUserById(body.id, { password: body.password });
-    return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true });
+    return error ? send(res, 400, { error: safe(error.message) }) : send(res, 200, { ok: true });
   }
 
   if (req.method === "DELETE") {
     const { data: p } = await sb.from("profiles").select("role").eq("id", body.id).single();
     if (p?.role !== "student") return send(res, 404, { error: "학생을 찾지 못했어요." });
     const { error } = await sb.auth.admin.deleteUser(body.id); // profiles·progress는 연쇄 삭제
-    return error ? send(res, 400, { error: error.message }) : send(res, 200, { ok: true });
+    return error ? send(res, 400, { error: safe(error.message) }) : send(res, 200, { ok: true });
   }
 
   return send(res, 405, { error: "지원하지 않는 요청이에요." });

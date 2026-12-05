@@ -1,6 +1,6 @@
 // 선생님이 붙여 넣은 기사로 복습 학습 세트를 만든다.
 import Anthropic from "@anthropic-ai/sdk";
-import { requireTeacher, denied, send, readJson } from "./_lib.js";
+import { requireTeacher, denied, send, readJson, env } from "./_lib.js";
 
 export const config = { maxDuration: 300 };
 
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
   if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
-  const client = new Anthropic();
+  const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
   try {
     const msg = await client.beta.messages
       .stream({
