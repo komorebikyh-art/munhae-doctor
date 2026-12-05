@@ -7,7 +7,7 @@ h1,h2,h3,.jua{font-weight:800;letter-spacing:-.02em;line-height:1.25;text-wrap:b
 h1{font-size:clamp(26px,5vw,34px);color:var(--blue)}h2{font-size:24px}h3{font-size:19px}
 .top{background:var(--yellow);color:var(--blue);padding:10px max(5vw,16px);border-bottom:1px solid rgba(11,45,178,.12)}
 .top .row{max-width:860px;margin:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-height:40px}
-.top .brand{font-size:22px;font-weight:800;letter-spacing:-.03em;flex:1;display:flex;align-items:center;gap:8px}.top .brand img.eumh{height:26px;width:auto}.top .brand i{width:1px;height:22px;background:rgba(11,45,178,.35);margin:0 4px}
+.top .brand{font-size:22px;white-space:nowrap;font-weight:800;letter-spacing:-.03em;flex:1;display:flex;align-items:center;gap:8px}.top .brand img.eumh{height:26px;width:auto}.top .brand i{width:1px;height:22px;background:rgba(11,45,178,.35);margin:0 4px}
 .top a{color:var(--blue)}
 .wrap{max-width:860px;margin:auto;padding:22px max(4vw,16px) 80px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px;margin:16px 0;box-shadow:0 1px 2px rgba(29,36,51,.04)}
@@ -134,3 +134,5 @@ p.err#ocrMsg{margin:6px 0}
 .fbx{border:2px solid var(--yellow);background:var(--yellowSoft)}
 .fbx h3{color:var(--blue);margin-bottom:6px}
 .pwbox{display:inline-flex;gap:6px;align-items:center}.pwbox input{width:110px;padding:6px 10px}
+
+@media(max-width:480px){.top{padding:8px 12px}.top .row{gap:8px}.top .brand{font-size:17px;gap:6px}.top .brand img.eumh{height:20px}.top .brand i{height:16px;margin:0 2px}#topNav{font-size:13px}#topNav .small{padding:6px 10px}}
