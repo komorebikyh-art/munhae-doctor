@@ -1,6 +1,6 @@
 // 선생님이 붙여 넣은 기사로 복습 학습 세트를 만든다.
 import Anthropic from "@anthropic-ai/sdk";
-import { requireTeacher, send, readJson } from "./_lib.js";
+import { requireTeacher, denied, send, readJson } from "./_lib.js";
 
 export const config = { maxDuration: 300 };
 
@@ -50,7 +50,7 @@ const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과�
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
-  if (!(await requireTeacher(req))) return send(res, 401, { error: "선생님 로그인이 필요해요." });
+  if (!(await requireTeacher(req))) return send(res, 401, denied(req));
   const { article = "", grade = "3~4" } = await readJson(req);
   if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });

@@ -1,13 +1,13 @@
 // 학생 계정 만들기·비밀번호 바꾸기·삭제 (선생님만).
 // 학생은 이메일이 없으므로 "아이디@학생도메인" 형태의 내부용 이메일로 계정을 만든다. 메일은 보내지 않는다.
-import { admin, requireTeacher, send, readJson } from "./_lib.js";
+import { admin, requireTeacher, denied, send, readJson } from "./_lib.js";
 
 const DOMAIN = process.env.STUDENT_EMAIL_DOMAIN || "students.example.com";
 const okId = (s) => /^[a-z0-9][a-z0-9._-]{1,29}$/.test(s);
 const okPw = (s) => /^\d{6}$/.test(s);
 
 export default async function handler(req, res) {
-  if (!(await requireTeacher(req))) return send(res, 401, { error: "선생님 로그인이 필요해요." });
+  if (!(await requireTeacher(req))) return send(res, 401, denied(req));
   const sb = admin();
   const body = req.method === "GET" ? {} : await readJson(req);
 
