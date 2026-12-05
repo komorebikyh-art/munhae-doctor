@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">
+<g stroke="#0b2db2">
+<path d="M40 40h22a8 8 0 0 1 8 8v26a6 6 0 0 0-6-6H40zM100 40H78a8 8 0 0 0-8 8v26a6 6 0 0 1 6-6h24z"/>
+<path d="M210 70l26-26 8 8-26 26h-8z"/>
+<circle cx="340" cy="52" r="12"/><path d="M349 61l12 12"/>
+<path d="M470 40h36a6 6 0 0 1 6 6v18a6 6 0 0 1-6 6h-22l-10 8v-8h-4a6 6 0 0 1-6-6V46a6 6 0 0 1 6-6z"/>
+<path d="M600 42c-10 0-16 8-16 16 0 6 4 10 6 13v5h20v-5c2-3 6-7 6-13 0-8-6-16-16-16zM594 82h12"/>
+<path d="M60 200h40M60 212h28M60 224h36"/>
+<path d="M200 190l8 16 18 2-13 12 4 18-17-9-17 9 4-18-13-12 18-2z"/>
+<path d="M330 196c0-6 4-10 10-10M350 196c0-6 4-10 10-10M330 196v10h10v-10zM350 196v10h10v-10z"/>
+<path d="M460 300h40M470 288h20M480 278v-6"/>
+<path d="M600 196l14 14M614 196l-14 14"/>
+</g>
+<g stroke="#fff">
+<path d="M150 120l14 14 22-28"/>
+<circle cx="280" cy="130" r="10"/><path d="M270 150h20"/>
+<path d="M410 112h30v40h-30zM416 122h18M416 132h18M416 142h10"/>
+<path d="M540 120c10-6 20 6 30 0s20 6 30 0"/>
+<path d="M660 120h30v30M660 150l30-30"/>
+<path d="M60 300h22a8 8 0 0 1 8 8v20a6 6 0 0 0-6-6H60z"/>
+<path d="M180 290l20 20M200 290l-20 20"/>
+<path d="M300 300h40a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6h-28l-8 7v-7h-4a6 6 0 0 1-6-6v-14a6 6 0 0 1 6-6z"/>
+<path d="M620 290l26-26 8 8-26 26h-8z"/>
+</g>
+<g font-family="Pretendard Variable,Pretendard,Arial,sans-serif" font-weight="800" font-size="26" stroke="none">
+<text x="110" y="266" fill="#fff">READ</text>
+<text x="520" y="250" fill="#0b2db2">THINK</text>
+<text x="380" y="40" fill="#fff">SUMMARIZE</text>
+<text x="560" y="340" fill="#0b2db2">WRITE</text>
+</g>
+</svg>

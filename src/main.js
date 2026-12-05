@@ -57,9 +57,13 @@ function scores(set, st) {
 let loginTab = "student";
 function loginView(msg = "") {
   topNav.innerHTML = "";
-  app.innerHTML = `<nav class="tabs"><button class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></nav>
-  <h1>${loginTab === "student" ? "복습하러 왔어요!" : "선생님 로그인"}</h1>
-  <form class="card" id="lf" autocomplete="on">
+  document.body.classList.add("auth");
+  app.innerHTML = `<section class="authcard">
+  <div class="logo"><img src="/brand/logo-mark.svg" alt="">문해력닥터</div>
+  <p class="sub">COGITO 신문 읽기 복습</p>
+  <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${loginTab === "student"}" class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button type="button" role="tab" aria-selected="${loginTab === "teacher"}" class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></div>
+  <p class="hello">${loginTab === "student" ? "복습하러 왔어요!" : "선생님 로그인"}</p>
+  <form id="lf" autocomplete="on">
     ${loginTab === "student"
       ? `<label for="li">아이디</label><input id="li" autocapitalize="off" autocomplete="username" placeholder="선생님께 받은 아이디">
          <label for="lp">비밀번호 (숫자 6자리)</label><input id="lp" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">`
@@ -67,7 +71,9 @@ function loginView(msg = "") {
          <label for="lp">비밀번호</label><input id="lp" type="password" autocomplete="current-password">`}
     ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
     <div class="btns"><button id="lb">들어가기</button></div>
-  </form>`;
+  </form>
+  <p class="foot">이음과지음학원</p>
+  </section>`;
   app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
   $("#lf").onsubmit = async (e) => {
     e.preventDefault();
@@ -327,6 +333,7 @@ async function studentView(set, preview) {
 
 /* ---------- 시작·경로 ---------- */
 async function route() {
+  if (me) document.body.classList.remove("auth");
   if (!me) return loginView();
   const m = location.hash.match(/^#s-([0-9a-f-]{36})$/);
   if (m && me.role === "student") {
