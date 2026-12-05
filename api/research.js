@@ -4,7 +4,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { admin, requireUser, send, readJson, env } from "./_lib.js";
 
 export const config = { maxDuration: 120 };
-export const SAFE_DOMAINS = ["kids.donga.com", "kid.chosun.com", "kids.hankooki.com", "go.kr", "ko.wikipedia.org", "encykorea.aks.ac.kr", "terms.naver.com", "ebs.co.kr"];
+export const SAFE_DOMAINS = ["kids.donga.com", "kids.hankooki.com", "go.kr", "ko.wikipedia.org", "encykorea.aks.ac.kr", "terms.naver.com", "ebs.co.kr"];
 const ASK_LIMIT = 5; // 학생 한 명이 세트 하나에서 물어볼 수 있는 횟수
 const clip = (s, n) => String(s || "").slice(0, n);
 
@@ -28,15 +28,22 @@ ${RULES}
 const pickJson = (t) => { const m = t.match(/```json\s*([\s\S]*?)```/); const s = m ? m[1] : t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1); return JSON.parse(s) };
 const okUrl = (u) => { try { const h = new URL(u).hostname; return /^https?:/.test(u) && SAFE_DOMAINS.some((d) => h === d || h.endsWith("." + d)) } catch { return false } };
 
+// 검색 도구가 받지 않는 사이트는 빼고 다시 시도한다(사이트가 AI 검색을 막아 둔 경우).
+let domains = [...SAFE_DOMAINS];
 async function run(client, system, user, maxUses) {
   const messages = [{ role: "user", content: user }];
-  for (let i = 0; i < 4; i++) {
-    const msg = await client.messages.create({
+  for (let i = 0; i < 6; i++) {
+    let msg;
+    try { msg = await client.messages.create({
       model: "claude-sonnet-5-5", max_tokens: 4000,
       output_config: { effort: "low" },
-      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: maxUses, allowed_domains: SAFE_DOMAINS, user_location: { type: "approximate", country: "KR" } }],
+      tools: [{ type: "web_search_20260318", name: "web_search", max_uses: maxUses, allowed_domains: domains, user_location: { type: "approximate", country: "KR" } }],
       system, messages,
-    });
+    }) } catch (e) {
+      const m = /not accessible to our user agent: \[([^\]]*)\]/.exec(e?.message || "");
+      if (e instanceof Anthropic.BadRequestError && m) { const bad = m[1].replace(/['"\s]/g, "").split(",").filter(Boolean); domains = domains.filter((d) => !bad.includes(d)); console.warn("[research] drop", bad.join(",")); if (domains.length) continue }
+      throw e;
+    }
     if (msg.stop_reason === "pause_turn") { messages.push({ role: "assistant", content: msg.content }); continue }
     if (msg.stop_reason === "refusal") return null;
     return msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
