@@ -59,6 +59,7 @@ function loginView(msg = "") {
   topNav.innerHTML = "";
   document.body.classList.add("auth");
   app.innerHTML = `<section class="authcard">
+  <img class="eum" src="/brand/eum-logo.png" alt="이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다">
   <div class="logo"><img src="/brand/logo-mark.svg" alt="">문해력닥터</div>
   <p class="sub">COGITO 신문 읽기 복습</p>
   <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${loginTab === "student"}" class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button type="button" role="tab" aria-selected="${loginTab === "teacher"}" class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></div>
@@ -72,7 +73,6 @@ function loginView(msg = "") {
     ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
     <div class="btns"><button id="lb">들어가기</button></div>
   </form>
-  <p class="foot">이음과지음학원</p>
   </section>`;
   app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
   $("#lf").onsubmit = async (e) => {
