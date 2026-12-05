@@ -122,7 +122,7 @@ async function logout() { await sb.auth.signOut(); me = null; sets = []; student
 function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
 
 /* ---------- 선생님 ---------- */
-const form = { adapt: true, kind: "news", words: "", wsrc: "", ...LS.get("mhd-form", { article: "", source: "", grade: "3~4" }) };
+const form = { adapt: true, kind: "news", words: "", wsrc: "", wn: "all", ...LS.get("mhd-form", { article: "", source: "", grade: "3~4" }) };
 const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button>${POINTS_ON ? `<button class="${tTab === "points" ? "on" : ""}" data-tab="points">⭐ 포인트</button>` : ""}</nav>`;
 function bindTabs() { app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tTab = b.dataset.tab; errMsg = ""; teacherView() })) }
 function teacherNav() { topNav.innerHTML = `<span class="who">${esc(me.name)} 선생님</span><button class="small ghost" id="out">로그아웃</button>`; $("#out").onclick = logout }
@@ -148,6 +148,8 @@ function teacherView() {
       <div><label for="src">${K.id === "words" ? "교재 (책 이름, 쪽)" : "출처 (신문 이름, 날짜)"}</label><input id="src" value="${esc(K.id === "words" ? form.wsrc : form.source)}" placeholder="${K.id === "words" ? "예: 문해력 고수의 단어 2권 12~13쪽" : "예: 어린이신문 2026.12.3"}"></div>
       <div><label for="gr">학년</label><select id="gr">${["1~2", "3~4", "5~6"].map((g) => `<option ${g === form.grade ? "selected" : ""}>${g}</option>`).join("")}</select></div>
     </div>
+    ${K.id === "words" ? `<div class="grid2"><div><label for="wn">문제 수</label><select id="wn"><option value="all" ${form.wn === "all" ? "selected" : ""}>목록 전체</option>${[3, 5, 7, 10, 15, 20].map((n) => `<option value="${n}" ${String(form.wn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
+      <div><p class="muted" id="wnInfo" style="margin:30px 0 0"></p></div></div>` : ""}
     <label class="chk" ${K.id === "words" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 300~500자 · 3~4학년 600~900자 · 5~6학년 900~1500자, 사실은 그대로)</span></label>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
@@ -162,8 +164,10 @@ function teacherView() {
     <button class="small ghost" data-pub="${esc(s.id)}">${s.published ? "숨기기" : "보이기"}</button>
     <button class="del" data-rm="${esc(s.id)}">삭제</button></div>`).join("") : '<p class="muted" style="margin:0">아직 저장한 세트가 없어요. 위에서 첫 세트를 만들어 보세요.</p>'}</div>`;
   bindTabs();
-  const sync = () => { if (K.id === "words") { form.words = $("#art").value; form.wsrc = $("#src").value } else { form.article = $("#art").value; form.source = $("#src").value } form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
+  const wInfo = () => { const e = $("#wnInfo"); if (!e) return; const n = $("#art").value.split("\n").map((x) => x.trim()).filter(Boolean).length; const k = form.wn === "all" ? n : Math.min(n, +form.wn); e.textContent = n ? `목록 ${n}개 중 ${k}개를 ${k < n ? "무작위로 골라" : "모두"} 내요.` : "" };
+  const sync = () => { if (K.id === "words") { form.words = $("#art").value; form.wsrc = $("#src").value; form.wn = $("#wn").value; wInfo() } else { form.article = $("#art").value; form.source = $("#src").value } form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
   ["#art", "#src", "#gr", "#adapt"].forEach((s) => $(s).addEventListener("input", sync)); $("#adapt").addEventListener("change", sync);
+  if ($("#wn")) { $("#wn").addEventListener("change", sync); wInfo() }
   app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { form.kind = b.dataset.kind; LS.set("mhd-form", form); errMsg = ""; teacherView() }));
   $("#ocrBtn").onclick = () => $("#ocrFile").click();
   $("#ocrFile").onchange = async (e) => {
@@ -201,9 +205,11 @@ function teacherView() {
   $("#gen").onclick = async () => {
     sync(); errMsg = "";
     if (K.id === "words") {
-      const lines = form.words.split("\n").map((x) => x.trim()).filter(Boolean);
+      let lines = [...new Set(form.words.split("\n").map((x) => x.trim()).filter(Boolean))];
       if (!lines.length) { errMsg = "낱말을 한 개 이상 적어 주세요."; return teacherView() }
-      if (lines.length > 20) { errMsg = "한 세트에 낱말은 20개까지 넣을 수 있어요."; return teacherView() }
+      const want = form.wn === "all" ? lines.length : Math.min(lines.length, +form.wn);
+      if (want < lines.length) { const idx = lines.map((_, i) => i); for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]] } lines = idx.slice(0, want).sort((a, b) => a - b).map((i) => lines[i]) }
+      if (lines.length > 20) { errMsg = "한 세트에 낱말은 20개까지예요. 문제 수를 20개 이하로 골라 주세요."; return teacherView() }
       busy = true; teacherView();
       const t0 = Date.now(), tk = setInterval(() => { const e = $("#sec"); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) }, 1000);
       try {
