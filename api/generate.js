@@ -1,0 +1,83 @@
+// 선생님이 붙여 넣은 기사로 복습 학습 세트를 만든다.
+import Anthropic from "@anthropic-ai/sdk";
+import { requireTeacher, send, readJson } from "./_lib.js";
+
+export const config = { maxDuration: 300 };
+
+const str = { type: "string" };
+const three = { type: "array", items: str };
+const SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["title", "vocab", "quiz", "topic", "summary", "important", "learned"],
+  properties: {
+    title: str,
+    vocab: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        required: ["word", "hanja", "meaning", "example", "wrong"],
+        properties: { word: str, hanja: str, meaning: str, example: str, wrong: three },
+      },
+    },
+    quiz: {
+      type: "array",
+      items: {
+        type: "object", additionalProperties: false,
+        required: ["q", "answer", "wrong", "explain"],
+        properties: { q: str, answer: str, wrong: three, explain: str },
+      },
+    },
+    topic: { type: "object", additionalProperties: false, required: ["model", "wrong"], properties: { model: str, wrong: three } },
+    summary: { type: "object", additionalProperties: false, required: ["points", "model"], properties: { points: three, model: str } },
+    important: { type: "object", additionalProperties: false, required: ["hint", "model"], properties: { hint: str, model: str } },
+    learned: { type: "object", additionalProperties: false, required: ["starters"], properties: { starters: three } },
+  },
+};
+
+const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과정)을 돕는 한국어 교사입니다.
+학생들은 수업에서 어린이 신문 기사를 읽고 마인드맵, 주제, 요약, 중요한 점, 배운 점을 손으로 썼고, 집에서 이 학습 세트로 복습합니다.
+기사에 없는 사실은 지어내지 말고, 학생 학년에 맞는 쉬운 말과 짧은 문장을 쓰세요.
+
+만들 것:
+- title: 기사 내용을 담은 짧은 제목(20자 이내)
+- vocab 5개: 기사에 실제로 나오는 낱말 중 이 학년에게 어렵거나 중요한 것, 한자어 우선. word는 기사에 나온 형태 그대로, hanja는 한자어면 한자(예: 環境) 아니면 빈 문자열, meaning은 아이 눈높이 뜻 풀이 한 문장, example은 기사와 다른 상황의 쉬운 예문, wrong은 그럴듯하지만 틀린 뜻 3개
+- quiz 4개: 사실 확인 2, 원인·이유 1, 짐작하기 1. wrong은 정답과 비슷한 길이의 오답 3개, explain은 기사 근거를 든 한두 문장 해설
+- topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제 3개
+- summary: points는 요약에 꼭 들어갈 핵심 3가지(짧게), model은 3~4문장 모범 요약
+- important: hint는 중요한 점을 찾도록 돕는 질문 한 문장, model은 예시 답 1~2문장
+- learned: starters는 배운 점을 쓰도록 돕는 문장 시작 2~3개(예: "이 기사를 읽고 새로 알게 된 것은")`;
+
+export default async function handler(req, res) {
+  if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
+  if (!(await requireTeacher(req))) return send(res, 401, { error: "선생님 로그인이 필요해요." });
+  const { article = "", grade = "3~4" } = await readJson(req);
+  if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
+  if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
+
+  const client = new Anthropic();
+  try {
+    const msg = await client.beta.messages
+      .stream({
+        model: "claude-opus-5-5",
+        max_tokens: 16000,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
+        output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+        system: SYSTEM,
+        messages: [{ role: "user", content: `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
+      })
+      .finalMessage();
+    if (msg.stop_reason === "refusal") return send(res, 422, { error: "AI가 이 기사로는 문제를 만들지 않았어요. 다른 기사로 해 주세요." });
+    if (msg.stop_reason === "max_tokens") return send(res, 502, { error: "답이 너무 길어 잘렸어요. 다시 눌러 주세요." });
+    const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+    return send(res, 200, JSON.parse(text));
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 눌러 주세요." });
+    if (e instanceof Anthropic.AuthenticationError) return send(res, 500, { error: "서버의 AI 키 설정을 확인해 주세요." });
+    if (e instanceof Anthropic.APIError) return send(res, 502, { error: "AI 서버 오류예요. 다시 눌러 주세요." });
+    if (e instanceof SyntaxError) return send(res, 502, { error: "AI 답을 읽지 못했어요. 다시 눌러 주세요." });
+    console.error(e);
+    return send(res, 500, { error: "알 수 없는 오류예요." });
+  }
+}

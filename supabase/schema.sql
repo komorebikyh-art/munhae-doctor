@@ -1,0 +1,61 @@
+-- 문해력닥터 DB. Supabase 대시보드 > SQL Editor에 통째로 붙여 넣고 Run.
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users on delete cascade,
+  role text not null check (role in ('teacher', 'student')),
+  name text not null,
+  login_id text unique,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.sets (
+  id uuid primary key default gen_random_uuid(),
+  title text not null default '',
+  article text not null,
+  source text not null default '',
+  grade text not null default '3~4',
+  content jsonb not null,           -- vocab, quiz, topic, summary, important, learned
+  published boolean not null default true,
+  created_by uuid references public.profiles on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.progress (
+  student_id uuid not null references public.profiles on delete cascade,
+  set_id uuid not null references public.sets on delete cascade,
+  state jsonb not null default '{}',
+  v_ok int not null default 0,
+  q_ok int not null default 0,
+  done_n int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (student_id, set_id)
+);
+
+-- 지금 로그인한 사람이 선생님인지 (RLS 안에서 재귀 없이 쓰려고 security definer)
+create or replace function public.is_teacher() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles where id = auth.uid() and role = 'teacher');
+$$;
+
+alter table public.profiles enable row level security;
+alter table public.sets enable row level security;
+alter table public.progress enable row level security;
+
+-- profiles: 자기 것은 읽기, 선생님은 모두 읽기. 쓰기는 서버(service role)만.
+drop policy if exists profiles_read on public.profiles;
+create policy profiles_read on public.profiles for select using (id = auth.uid() or public.is_teacher());
+
+-- sets: 선생님은 전부, 학생은 공개된 세트 읽기만
+drop policy if exists sets_teacher on public.sets;
+create policy sets_teacher on public.sets for all using (public.is_teacher()) with check (public.is_teacher());
+drop policy if exists sets_student_read on public.sets;
+create policy sets_student_read on public.sets for select using (published and auth.uid() is not null);
+
+-- progress: 학생은 자기 것만 읽고 쓰기, 선생님은 모두 읽기·삭제
+drop policy if exists progress_own on public.progress;
+create policy progress_own on public.progress for all using (student_id = auth.uid()) with check (student_id = auth.uid());
+drop policy if exists progress_teacher_read on public.progress;
+create policy progress_teacher_read on public.progress for select using (public.is_teacher());
+drop policy if exists progress_teacher_delete on public.progress;
+create policy progress_teacher_delete on public.progress for delete using (public.is_teacher());

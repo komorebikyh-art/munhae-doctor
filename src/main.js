@@ -1,0 +1,350 @@
+import { createClient } from "@supabase/supabase-js";
+
+const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+const STU_DOMAIN = import.meta.env.VITE_STUDENT_EMAIL_DOMAIN || "students.example.com";
+
+const $ = (s) => document.querySelector(s);
+const app = $("#app"), topNav = $("#topNav");
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const LS = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch {} } };
+const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0 };
+const shuffle = (arr, seed) => { const a = arr.slice(); let x = hash(seed) || 1; for (let i = a.length - 1; i > 0; i--) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const j = (x >>> 0) % (i + 1); [a[i], a[j]] = [a[j], a[i]] } return a };
+const goHome = () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); route() };
+
+let me = null;            // {id, role, name, login_id}
+let sets = [], students = [];
+let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
+
+/* ---------- 데이터 ---------- */
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned"];
+const fromRow = (r) => ({ id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
+function normalize(o) {
+  const s = (x) => (typeof x === "string" ? x.trim() : ""), arr = (x, n) => (Array.isArray(x) ? x.slice(0, n) : []);
+  const w3 = (x) => { const a = arr(x, 3).map(s); while (a.length < 3) a.push(""); return a };
+  return {
+    title: s(o.title),
+    vocab: arr(o.vocab, 8).map((v) => ({ word: s(v.word), hanja: s(v.hanja), meaning: s(v.meaning), example: s(v.example), wrong: w3(v.wrong) })).filter((v) => v.word),
+    quiz: arr(o.quiz, 6).map((q) => ({ q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), explain: s(q.explain) })).filter((q) => q.q),
+    topic: { model: s(o.topic?.model), wrong: w3(o.topic?.wrong) },
+    summary: { points: arr(o.summary?.points, 5).map(s), model: s(o.summary?.model) },
+    important: { hint: s(o.important?.hint), model: s(o.important?.model) },
+    learned: { starters: arr(o.learned?.starters, 4).map(s) },
+  };
+}
+async function loadSets() {
+  const { data, error } = await sb.from("sets").select("*").order("created_at", { ascending: false });
+  if (error) throw error;
+  sets = data.map(fromRow);
+}
+async function loadStudents() {
+  const { data } = await sb.from("profiles").select("id,name,login_id,created_at").eq("role", "student").order("name");
+  students = data || [];
+}
+async function api(path, method, body) {
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + (session?.access_token || "") }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "서버 오류 (" + r.status + ")");
+  return j;
+}
+function scores(set, st) {
+  const vOk = set.vocab.filter((v, i) => shuffle([v.meaning, ...v.wrong.filter(Boolean)], set.id + "v" + i)[st.v?.[i]] === v.meaning).length;
+  const qOk = set.quiz.filter((q, i) => shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i)[st.q?.[i]] === q.answer).length;
+  return { vOk, qOk, doneN: Object.keys(st.done || {}).length };
+}
+
+/* ---------- 로그인 ---------- */
+let loginTab = "student";
+function loginView(msg = "") {
+  topNav.innerHTML = "";
+  app.innerHTML = `<nav class="tabs"><button class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></nav>
+  <h1>${loginTab === "student" ? "복습하러 왔어요!" : "선생님 로그인"}</h1>
+  <form class="card" id="lf" autocomplete="on">
+    ${loginTab === "student"
+      ? `<label for="li">아이디</label><input id="li" autocapitalize="off" autocomplete="username" placeholder="선생님께 받은 아이디">
+         <label for="lp">비밀번호 (숫자 6자리)</label><input id="lp" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">`
+      : `<label for="li">이메일</label><input id="li" type="email" autocomplete="username">
+         <label for="lp">비밀번호</label><input id="lp" type="password" autocomplete="current-password">`}
+    ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
+    <div class="btns"><button id="lb">들어가기</button></div>
+  </form>`;
+  app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
+  $("#lf").onsubmit = async (e) => {
+    e.preventDefault();
+    const id = $("#li").value.trim(), pw = $("#lp").value;
+    if (!id || !pw) return loginView("아이디와 비밀번호를 넣어 주세요.");
+    $("#lb").disabled = true; $("#lb").textContent = "들어가는 중…";
+    const email = loginTab === "student" ? `${id.toLowerCase()}@${STU_DOMAIN}` : id;
+    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    if (error) return loginView(loginTab === "student" ? "아이디나 비밀번호가 달라요. 다시 해 볼까요?" : "로그인하지 못했어요: " + error.message);
+    await boot();
+  };
+}
+async function logout() { await sb.auth.signOut(); me = null; sets = []; students = []; draft = null; resultsFor = null; goHomeSilently(); loginView() }
+function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
+
+/* ---------- 선생님 ---------- */
+const form = LS.get("mhd-form", { article: "", source: "", grade: "3~4" });
+const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button></nav>`;
+function bindTabs() { app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tTab = b.dataset.tab; errMsg = ""; teacherView() })) }
+function teacherNav() { topNav.innerHTML = `<span class="who">${esc(me.name)} 선생님</span><button class="small ghost" id="out">로그아웃</button>`; $("#out").onclick = logout }
+function teacherView() {
+  teacherNav();
+  if (draft) return editorView();
+  if (resultsFor) return resultsView(resultsFor);
+  if (tTab === "students") return studentsAdmin();
+  app.innerHTML = `${tabs()}
+  <h1>오늘 기사로 복습 세트 만들기</h1>
+  <p class="muted">기사를 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
+  <div class="card">
+    <label for="art">기사 본문</label>
+    <textarea id="art" style="min-height:220px" placeholder="어린이 신문 기사 본문을 붙여 넣어 주세요.">${esc(form.article)}</textarea>
+    <div class="grid2">
+      <div><label for="src">출처 (신문 이름, 날짜)</label><input id="src" value="${esc(form.source)}" placeholder="예: 어린이신문 2026.12.3"></div>
+      <div><label for="gr">학년</label><select id="gr">${["1~2", "3~4", "5~6"].map((g) => `<option ${g === form.grade ? "selected" : ""}>${g}</option>`).join("")}</select></div>
+    </div>
+    ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
+    <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
+    <p class="muted">보통 30초~1분 걸려요.</p>
+  </div>
+  <h2 style="margin-top:34px">저장한 세트</h2>
+  <div class="card">${sets.length ? sets.map((s) => `
+    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}<br><span class="muted">${esc(s.grade)}학년 · ${esc(new Date(s.createdAt).toLocaleDateString("ko-KR"))}</span></span>
+    <button class="small" data-res="${esc(s.id)}">학생 결과</button>
+    <button class="small ghost" data-open="${esc(s.id)}">미리 보기</button>
+    <button class="small ghost" data-edit="${esc(s.id)}">고치기</button>
+    <button class="small ghost" data-pub="${esc(s.id)}">${s.published ? "숨기기" : "보이기"}</button>
+    <button class="del" data-rm="${esc(s.id)}">삭제</button></div>`).join("") : '<p class="muted" style="margin:0">아직 저장한 세트가 없어요. 위에서 첫 세트를 만들어 보세요.</p>'}</div>`;
+  bindTabs();
+  const sync = () => { form.article = $("#art").value; form.source = $("#src").value; form.grade = $("#gr").value; LS.set("mhd-form", form) };
+  ["#art", "#src", "#gr"].forEach((s) => $(s).addEventListener("input", sync));
+  $("#gen").onclick = async () => {
+    sync(); errMsg = "";
+    if (form.article.trim().length < 80) { errMsg = "기사 본문을 80자 이상 붙여 넣어 주세요."; return teacherView() }
+    busy = true; teacherView();
+    const t0 = Date.now(), tk = setInterval(() => { const e = $("#sec"); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) }, 1000);
+    try {
+      const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade }));
+      if (!n.vocab.length || !n.quiz.length) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
+      draft = { id: crypto.randomUUID(), article: form.article.trim(), source: form.source.trim(), grade: form.grade, published: true, ...n, isNew: true };
+    } catch (e) { errMsg = e.message }
+    clearInterval(tk); busy = false; teacherView(); scrollTo(0, 0);
+  };
+  const find = (id) => sets.find((x) => x.id === id);
+  app.querySelectorAll("[data-open]").forEach((b) => (b.onclick = () => studentView(find(b.dataset.open), "peek")));
+  app.querySelectorAll("[data-res]").forEach((b) => (b.onclick = () => { resultsFor = b.dataset.res; teacherView(); scrollTo(0, 0) }));
+  app.querySelectorAll("[data-edit]").forEach((b) => (b.onclick = () => { draft = structuredClone(find(b.dataset.edit)); teacherView(); scrollTo(0, 0) }));
+  app.querySelectorAll("[data-pub]").forEach((b) => (b.onclick = async () => {
+    const s = find(b.dataset.pub); b.disabled = true;
+    const { error } = await sb.from("sets").update({ published: !s.published }).eq("id", s.id);
+    if (!error) s.published = !s.published; teacherView();
+  }));
+  app.querySelectorAll("[data-rm]").forEach((b) => (b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "정말 삭제? (학생 기록도 지워져요)"; return }
+    await sb.from("sets").delete().eq("id", b.dataset.rm); sets = sets.filter((x) => x.id !== b.dataset.rm); teacherView();
+  }));
+}
+function field(path, val, label, big) { return `<label>${esc(label)}</label>${big ? `<textarea data-p="${path}">${esc(val)}</textarea>` : `<input data-p="${path}" value="${esc(val)}">`}` }
+function editorView() {
+  const d = draft;
+  app.innerHTML = `
+  <h1>학습 세트 확인하기</h1>
+  <p class="muted">AI가 만든 내용이에요. 틀리거나 어려운 곳을 고치고, 필요 없는 문제는 빼 주세요.</p>
+  <div class="card">${field("title", d.title, "제목")}</div>
+  <div class="card"><h3>1. 낱말 (${d.vocab.length}개)</h3>${d.vocab.map((v, i) => `<div class="item"><div class="hd"><b>${esc(v.word)}</b><button class="del" data-del="vocab.${i}">빼기</button></div>
+    <div class="grid2"><div>${field(`vocab.${i}.word`, v.word, "낱말")}</div><div>${field(`vocab.${i}.hanja`, v.hanja, "한자")}</div></div>
+    ${field(`vocab.${i}.meaning`, v.meaning, "뜻 (정답)")}${field(`vocab.${i}.example`, v.example, "예문")}
+    <div class="grid2">${v.wrong.map((w, j) => `<div>${field(`vocab.${i}.wrong.${j}`, w, "틀린 뜻 " + (j + 1))}</div>`).join("")}</div></div>`).join("")}</div>
+  <div class="card"><h3>2. 내용 확인 (${d.quiz.length}문제)</h3>${d.quiz.map((q, i) => `<div class="item"><div class="hd"><b>문제 ${i + 1}</b><button class="del" data-del="quiz.${i}">빼기</button></div>
+    ${field(`quiz.${i}.q`, q.q, "질문")}${field(`quiz.${i}.answer`, q.answer, "정답")}
+    <div class="grid2">${q.wrong.map((w, j) => `<div>${field(`quiz.${i}.wrong.${j}`, w, "오답 " + (j + 1))}</div>`).join("")}</div>${field(`quiz.${i}.explain`, q.explain, "해설")}</div>`).join("")}</div>
+  <div class="card"><h3>3. 주제</h3>${field("topic.model", d.topic.model, "주제 (정답)", 1)}<div class="grid2">${d.topic.wrong.map((w, j) => `<div>${field(`topic.wrong.${j}`, w, "틀린 주제 " + (j + 1))}</div>`).join("")}</div></div>
+  <div class="card"><h3>4. 요약</h3>${d.summary.points.map((p, i) => field(`summary.points.${i}`, p, "핵심 내용 " + (i + 1))).join("")}${field("summary.model", d.summary.model, "모범 요약", 1)}</div>
+  <div class="card"><h3>5. 중요한 점</h3>${field("important.hint", d.important.hint, "안내 질문")}${field("important.model", d.important.model, "예시 답", 1)}</div>
+  <div class="card"><h3>6. 배운 점</h3>${d.learned.starters.map((s, i) => field(`learned.starters.${i}`, s, "문장 시작 " + (i + 1))).join("")}</div>
+  ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
+  <div class="btns"><button id="save">저장하기</button><button class="ghost" id="prev">학생 화면 미리 보기</button><button class="ghost" id="cancel">취소</button></div>`;
+  app.querySelectorAll("[data-p]").forEach((el) => el.addEventListener("input", () => {
+    const ks = el.dataset.p.split("."); let o = draft; ks.slice(0, -1).forEach((k) => (o = o[k])); o[ks.at(-1)] = el.value;
+  }));
+  app.querySelectorAll("[data-del]").forEach((b) => (b.onclick = () => { const [k, i] = b.dataset.del.split("."); draft[k].splice(+i, 1); editorView() }));
+  $("#cancel").onclick = () => { draft = null; errMsg = ""; teacherView() };
+  $("#prev").onclick = () => studentView(draft, true);
+  $("#save").onclick = async () => {
+    const b = $("#save"); b.disabled = true; b.textContent = "저장 중…";
+    const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true,
+      content: Object.fromEntries(CONTENT_KEYS.map((k) => [k, draft[k]])), updated_at: new Date().toISOString() };
+    if (draft.isNew) row.created_by = me.id;
+    const { error } = await sb.from("sets").upsert(row);
+    if (error) { errMsg = "저장하지 못했어요: " + error.message; return editorView() }
+    draft = null; errMsg = ""; await loadSets(); teacherView(); scrollTo(0, 0);
+  };
+}
+function studentsAdmin() {
+  const pw = String(Math.floor(100000 + Math.random() * 900000));
+  app.innerHTML = `${tabs()}
+  <h1>학생 계정</h1>
+  <p class="muted">학생마다 아이디와 숫자 6자리 비밀번호를 만들어 주세요. 학생은 집이나 학원에서 이 주소로 들어와 '학생' 탭에서 로그인해요.</p>
+  <div class="card"><h3>학생 추가</h3>
+    <div class="grid2"><div><label for="sn">이름</label><input id="sn" placeholder="예: 김하늘" autocomplete="off"></div>
+    <div><label for="sid">아이디 (영어 소문자·숫자)</label><input id="sid" placeholder="예: haneul" autocapitalize="off" autocomplete="off"></div></div>
+    <label for="spw">비밀번호 (숫자 6자리)</label><input id="spw" value="${pw}" inputmode="numeric" maxlength="6">
+    ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
+    <div class="btns"><button id="addS">추가하기</button></div>
+    <p class="muted">비밀번호는 지금 적어 두세요. 저장된 뒤에는 다시 볼 수 없고 새로 바꿀 수만 있어요.</p></div>
+  <div class="card">${students.length ? `<table><thead><tr><th>이름</th><th>아이디</th><th></th></tr></thead><tbody>${students.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.login_id)}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">아직 학생이 없어요.</p>'}</div>`;
+  bindTabs();
+  $("#addS").onclick = async () => {
+    const b = $("#addS"); b.disabled = true; errMsg = "";
+    try { await api("/api/students", "POST", { name: $("#sn").value, loginId: $("#sid").value, password: $("#spw").value }); await loadStudents() }
+    catch (e) { errMsg = e.message }
+    studentsAdmin(); $("#sn").focus();
+  };
+  app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = async () => {
+    const np = String(Math.floor(100000 + Math.random() * 900000));
+    b.disabled = true;
+    try { await api("/api/students", "PATCH", { id: b.dataset.pw, password: np }); b.textContent = "새 비밀번호: " + np }
+    catch (e) { b.textContent = e.message }
+  }));
+  app.querySelectorAll("[data-rs]").forEach((b) => (b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "정말 삭제? (기록도 지워져요)"; return }
+    try { await api("/api/students", "DELETE", { id: b.dataset.rs }); await loadStudents() } catch (e) { errMsg = e.message }
+    studentsAdmin();
+  }));
+}
+async function resultsView(id) {
+  const set = sets.find((x) => x.id === id); if (!set) { resultsFor = null; return teacherView() }
+  app.innerHTML = '<p class="muted"><span class="spin"></span>결과를 불러오는 중…</p>';
+  const { data: rows } = await sb.from("progress").select("*").eq("set_id", id);
+  if (resultsFor !== id) return;
+  const bySid = Object.fromEntries((rows || []).map((r) => [r.student_id, r]));
+  const nv = set.vocab.length, nq = set.quiz.length;
+  const ans = (t) => (t ? esc(t) : '<span class="muted">안 썼어요</span>');
+  app.innerHTML = `<div class="btns" style="margin:0 0 12px"><button class="small ghost" id="bk">← 세트 목록</button></div>
+  <h1>${esc(set.title)}</h1><p class="muted">학생별 결과예요. 이름을 누르면 쓴 글이 보여요.</p>
+  ${students.length ? `<div class="card">${students.map((s) => { const r = bySid[s.id]; const st = r?.state || {};
+    return `<details class="res"><summary><b>${esc(s.name)}</b><span>${r ? `${r.done_n}/7단계 · 낱말 ${r.v_ok}/${nv} · 내용 ${r.q_ok}/${nq}` : '<span class="muted">아직 안 했어요</span>'}</span></summary>
+    ${r ? `<p><b>주제</b><br>${ans(st.topicW)}</p><p><b>요약</b><br>${ans(st.sum)}</p><p><b>중요한 점</b><br>${ans(st.imp)}</p><p><b>배운 점</b><br>${ans(st.learn)}</p><p class="muted">마지막 기록: ${esc(new Date(r.updated_at).toLocaleString("ko-KR"))}</p>` : ""}</details>` }).join("")}</div>`
+    : '<p class="note">학생 계정이 아직 없어요. "학생 계정" 탭에서 먼저 만들어 주세요.</p>'}`;
+  $("#bk").onclick = () => { resultsFor = null; teacherView() };
+}
+
+/* ---------- 학생 ---------- */
+function studentNav() {
+  topNav.innerHTML = `<span class="who">${esc(me.name)}</span><button class="small ghost" id="home2">목록</button> <button class="small ghost" id="out">나가기</button>`;
+  $("#home2").onclick = goHome; $("#out").onclick = logout;
+}
+async function studentHome() {
+  studentNav();
+  const { data: rows } = await sb.from("progress").select("set_id,done_n").eq("student_id", me.id);
+  const p = Object.fromEntries((rows || []).map((r) => [r.set_id, r]));
+  app.innerHTML = `<h1>${esc(me.name)}, 반가워요!</h1><p class="muted">복습할 기사를 골라 보세요.</p>
+  ${sets.length ? sets.map((s) => { const r = p[s.id]; return `<button class="choice art" data-s="${esc(s.id)}"><b>${esc(s.title || "제목 없음")}</b><span class="muted">${r ? (r.done_n >= 7 ? "다 했어요 ✓" : `${r.done_n}/7단계 했어요`) : "아직 안 했어요"}</span></button>` }).join("") : '<p class="note">아직 복습할 기사가 없어요.</p>'}`;
+  app.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => (location.hash = "s-" + b.dataset.s)));
+}
+const STEPS = ["기사 읽기", "낱말", "내용 확인", "주제", "요약", "중요한 점", "배운 점", "끝"];
+async function studentView(set, preview) {
+  const live = !preview && me.role === "student";
+  const blank = { step: 0, v: {}, q: {}, topicW: "", topicC: null, sum: "", sumChk: {}, imp: "", impShown: false, learn: "", done: {} };
+  const key = "mhd-ans-" + me.id + "-" + set.id;
+  let st = preview ? null : LS.get(key, null);
+  if (live) {
+    app.innerHTML = '<p class="muted"><span class="spin"></span>불러오는 중…</p>';
+    const { data: r } = await sb.from("progress").select("state,updated_at").eq("student_id", me.id).eq("set_id", set.id).maybeSingle();
+    if (r?.state && (!st || Date.parse(r.updated_at) > (st._t || 0))) st = r.state;
+  }
+  st = { ...blank, ...(st || {}) };
+  let tmr = null, writing = false, again = false, saveErr = false;
+  const push = async () => {
+    if (writing) { again = true; return } writing = true;
+    const sc = scores(set, st);
+    const { error } = await sb.from("progress").upsert({ student_id: me.id, set_id: set.id, state: st, v_ok: sc.vOk, q_ok: sc.qOk, done_n: sc.doneN, updated_at: new Date().toISOString() });
+    saveErr = !!error; const n = $("#saveNote"); if (n) n.hidden = !saveErr;
+    writing = false; if (again) { again = false; push() }
+  };
+  const save = () => { if (preview) return; st._t = Date.now(); LS.set(key, st); if (live) { clearTimeout(tmr); tmr = setTimeout(push, 1200) } };
+
+  if (preview) { topNav.innerHTML = `<button class="small ghost" id="back">${preview === true ? "고치기로 돌아가기" : "세트 목록으로"}</button>`; $("#back").onclick = () => (preview === true ? editorView() : teacherView()) }
+  else studentNav();
+
+  const marked = () => { let h = esc(set.article); const ws = set.vocab.map((v) => v.word).filter(Boolean).sort((a, b) => b.length - a.length);
+    for (const w of ws) { const e = esc(w); h = h.split(e).join("\u0000" + e + "\u0001") } return h.replace(/\u0000/g, "<mark>").replace(/\u0001/g, "</mark>") };
+  const mcq = (id, opts, answer, picked, explain) => opts.map((o, i) => {
+    let cls = "choice"; if (picked != null) { if (o === answer) cls += " ok"; else if (i === picked) cls += " no" }
+    return `<button class="${cls}" data-c="${id}" data-i="${i}" ${picked != null ? "disabled" : ""}>${esc(o)}</button>` }).join("") +
+    (picked != null ? `<div class="fb ${opts[picked] === answer ? "ok" : "no"}">${opts[picked] === answer ? "맞았어요!" : "아쉬워요. 초록색이 정답이에요."}${explain ? " " + esc(explain) : ""}</div>` : "");
+  const draw = () => {
+    const s = st.step, doneN = Object.keys(st.done).length;
+    let body = "";
+    if (s === 0) body = `<h2>${esc(set.title)}</h2><p class="muted">형광펜 친 낱말을 눈여겨보며 천천히 읽어 보세요.</p><div class="clip">${marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div>`;
+    if (s === 1) body = `<h2>낱말 뜻 알기</h2>` + set.vocab.map((v, i) => { const opts = shuffle([v.meaning, ...v.wrong.filter(Boolean)], set.id + "v" + i);
+      return `<div class="card"><span class="word">${esc(v.word)}</span>${v.hanja ? `<span class="hanja">${esc(v.hanja)}</span>` : ""}<p style="margin:6px 0 2px">이 낱말의 뜻으로 알맞은 것은?</p>${mcq("v" + i, opts, v.meaning, st.v[i])}
+      ${st.v[i] != null && v.example ? `<p class="model">예문: ${esc(v.example)}</p>` : ""}</div>` }).join("");
+    if (s === 2) body = `<h2>내용 확인하기</h2>` + set.quiz.map((q, i) => { const opts = shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i);
+      return `<div class="card"><h3>${i + 1}. ${esc(q.q)}</h3>${mcq("q" + i, opts, q.answer, st.q[i], q.explain)}</div>` }).join("");
+    if (s === 3) { const opts = shuffle([set.topic.model, ...set.topic.wrong.filter(Boolean)], set.id + "t");
+      body = `<h2>주제 찾기</h2><div class="card"><h3>① 이 기사는 무엇에 대한 글인가요? 내 말로 한 문장으로 써 보세요.</h3><textarea id="tw" placeholder="이 기사는 …에 대한 글이다.">${esc(st.topicW)}</textarea></div>
+      <div class="card"><h3>② 기사의 주제로 가장 알맞은 것을 골라 보세요.</h3>${st.topicW.trim().length < 5 ? '<p class="muted">먼저 ①을 써야 고를 수 있어요.</p>' : mcq("t", opts, set.topic.model, st.topicC)}
+      ${st.topicC != null ? '<p class="muted">내가 쓴 문장과 정답을 비교해 보세요. 비슷한 말이 들어 있나요?</p>' : ""}</div>` }
+    if (s === 4) body = `<h2>요약하기</h2><div class="card"><p>기사의 중요한 내용만 골라 3~4문장으로 줄여 써 보세요. <b>누가, 무엇을, 왜, 어떻게</b>를 떠올리면 쉬워요.</p><textarea id="sm" style="min-height:150px">${esc(st.sum)}</textarea>
+      <div class="btns"><button id="smChk" ${st.sum.trim().length < 20 ? "disabled" : ""}>다 썼어요, 점검하기</button></div></div>
+      ${st.sumChk.on ? `<div class="card"><h3>스스로 점검하기</h3><p class="muted">내 요약에 들어 있는 것에 체크해 보세요.</p>${set.summary.points.filter(Boolean).map((p, i) => `<label class="chk"><input type="checkbox" data-sc="${i}" ${st.sumChk[i] ? "checked" : ""}> ${esc(p)}</label>`).join("")}
+      <p style="margin-top:14px"><b>모범 요약</b></p><p class="model">${esc(set.summary.model)}</p></div>` : ""}`;
+    if (s === 5) body = `<h2>중요한 점</h2><div class="card"><p>${esc(set.important.hint || "이 기사에서 가장 중요하다고 생각하는 점은 무엇인가요? 그렇게 생각한 까닭도 써 보세요.")}</p><textarea id="im">${esc(st.imp)}</textarea>
+      <div class="btns"><button id="imShow" ${st.imp.trim().length < 10 ? "disabled" : ""}>선생님 예시 보기</button></div>${st.impShown ? `<p class="model">${esc(set.important.model)}</p><p class="muted">정답은 하나가 아니에요. 내 생각과 까닭이 분명하면 좋아요.</p>` : ""}</div>`;
+    if (s === 6) body = `<h2>배운 점</h2><div class="card"><p>이 기사를 읽고 새로 알게 된 것, 생각이 바뀐 것, 해 보고 싶은 것을 써 보세요.</p>
+      <div class="btns" style="margin:0 0 10px">${set.learned.starters.filter(Boolean).map((x, i) => `<button class="small ghost" data-st="${i}">${esc(x)}…</button>`).join("")}</div><textarea id="le" style="min-height:140px">${esc(st.learn)}</textarea></div>`;
+    if (s === 7) { const { vOk, qOk } = scores(set, st);
+      body = `<h2>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
+      <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>중요한 점</b><br>${esc(st.imp) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>배운 점</b><br>${esc(st.learn) || '<span class="muted">아직 안 썼어요</span>'}</p></div>
+      <p class="note">${live ? "잘했어요! 쓴 글과 점수가 선생님께 저장됐어요." : "미리 보기라 저장되지 않아요."}</p><div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
+    app.innerHTML = `${preview === true ? '<p class="note">미리 보기예요. 아직 저장하지 않았어요.</p>' : preview ? '<p class="note">선생님 미리 보기예요. 학생 결과에는 들어가지 않아요.</p>' : ""}
+      <p class="err" id="saveNote" ${saveErr ? "" : "hidden"}>인터넷 연결이 불안해 아직 저장하지 못했어요. 이 기기에는 남아 있어요.</p>
+      <div class="bar"><i style="width:${Math.round((doneN / 7) * 100)}%"></i></div>
+      <nav class="steps">${STEPS.map((n, i) => `<button class="${i === s ? "on" : ""} ${st.done[i] ? "done" : ""}" data-go="${i}">${i < 7 ? i + 1 + ". " : ""}${n}</button>`).join("")}</nav>
+      ${body}
+      <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < 7 ? `<button id="nextS">${s === 6 ? "다 했어요" : "다음"}</button>` : ""}</div>`;
+    app.querySelector(".steps .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
+    $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });
+    $("#nextS") && ($("#nextS").onclick = () => { st.done[s] = 1; st.step++; save(); draw(); scrollTo(0, 0) });
+    app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const c = b.dataset.c, i = +b.dataset.i;
+      if (c === "t") st.topicC = i; else st[c[0]][+c.slice(1)] = i; save(); draw() }));
+    const bind = (id, k, re) => { const e = $("#" + id); if (e) e.addEventListener("input", () => { st[k] = e.value; save(); if (re) re() }) };
+    bind("tw", "topicW", () => { if ((st.topicW.trim().length >= 5) !== !!app.querySelector('[data-c="t"]') && st.topicC == null) { const p = $("#tw").selectionStart; draw(); const t = $("#tw"); t.focus(); t.setSelectionRange(p, p) } });
+    bind("sm", "sum", () => { $("#smChk").disabled = st.sum.trim().length < 20 });
+    bind("im", "imp", () => { $("#imShow").disabled = st.imp.trim().length < 10 });
+    bind("le", "learn");
+    $("#smChk") && ($("#smChk").onclick = () => { st.sumChk.on = 1; save(); draw() });
+    app.querySelectorAll("[data-sc]").forEach((c) => (c.onchange = () => { st.sumChk[c.dataset.sc] = c.checked; save() }));
+    $("#imShow") && ($("#imShow").onclick = () => { st.impShown = true; save(); draw() });
+    app.querySelectorAll("[data-st]").forEach((b) => (b.onclick = () => { const t = $("#le"); st.learn = (st.learn.trim() ? st.learn.trimEnd() + "\n" : "") + set.learned.starters[+b.dataset.st] + " "; save(); t.value = st.learn; t.focus() }));
+    $("#reset") && ($("#reset").onclick = () => { st = { ...blank }; save(); draw(); scrollTo(0, 0) });
+  };
+  draw(); scrollTo(0, 0);
+}
+
+/* ---------- 시작·경로 ---------- */
+async function route() {
+  if (!me) return loginView();
+  const m = location.hash.match(/^#s-([0-9a-f-]{36})$/);
+  if (m && me.role === "student") {
+    const set = sets.find((x) => x.id === m[1]);
+    if (set) return studentView(set, false);
+    app.innerHTML = '<h1>학습 세트를 찾지 못했어요</h1><div class="btns"><button id="hm">목록으로</button></div>'; $("#hm").onclick = goHome; return;
+  }
+  return me.role === "teacher" ? teacherView() : studentHome();
+}
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { me = null; return loginView() }
+  const { data: prof } = await sb.from("profiles").select("id,role,name,login_id").eq("id", session.user.id).maybeSingle();
+  if (!prof) { await sb.auth.signOut(); return loginView("이 계정은 아직 등록되지 않았어요. 선생님께 말해 주세요.") }
+  me = prof;
+  try { await loadSets(); if (me.role === "teacher") await loadStudents() }
+  catch (e) { app.innerHTML = `<p class="err">자료를 불러오지 못했어요. 새로고침해 주세요. (${esc(e.message)})</p>`; return }
+  route();
+}
+addEventListener("hashchange", () => me && route());
+boot();
