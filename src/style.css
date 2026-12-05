@@ -95,3 +95,9 @@ body.auth .wrap{min-height:100vh;display:grid;place-items:center;padding:24px 16
 .authcard .foot{text-align:center;font-size:12px;color:var(--sub);margin:16px 0 0}
 .authcard .eum{display:block;width:180px;height:auto;margin:0 auto 18px}
 .authcard .logo{font-size:24px}.authcard .logo img{width:32px;height:32px}
+/* 기본 버튼의 진한 호버가 선택지·단계 버튼에 번지지 않게 */
+.choice:hover:not(:disabled),.names button:hover:not(:disabled){background:var(--blueSoft);border-color:rgba(11,45,178,.35)}
+.choice.ok:hover{background:var(--okSoft);border-color:var(--ok)}.choice.no:hover{background:var(--noSoft);border-color:var(--no)}
+.steps button:hover:not(:disabled):not(.on){background:var(--blueSoft)}
+.steps button.on:hover{background:var(--blue)}
+button.del:hover:not(:disabled){background:var(--noSoft)}
