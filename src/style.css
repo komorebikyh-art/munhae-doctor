@@ -197,3 +197,8 @@ textarea.psg{min-height:260px;line-height:1.7}
 .bub.me{align-self:flex-end;background:var(--blue);color:#fff;border-top-right-radius:4px}
 .badge{font-size:22px;font-weight:800;color:var(--blue);margin:4px 0 8px}
 .chat.small .bub{font-size:15px}
+.fact{border:1px solid var(--line);border-left:4px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0;background:#fff}
+.fact.pro{border-left-color:#12b76a}.fact.con{border-left-color:#f04438}
+.fact p{margin:4px 0}.fact a{font-size:14px;color:var(--blue);margin-right:8px}.fact .btns{margin:6px 0 0}
+.qa .q{font-weight:700;margin:10px 0 0}
+.askrow{display:flex;gap:8px;margin-top:8px}.askrow input{flex:1;min-width:0}

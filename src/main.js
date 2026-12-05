@@ -22,7 +22,7 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind", "motion", "passage", "terms", "proHelp", "conHelp"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind", "motion", "passage", "terms", "proHelp", "conHelp", "facts"];
 /* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => ymd(new Date());
@@ -215,10 +215,13 @@ function teacherView() {
       busy = true; teacherView();
       const t0 = Date.now(), tk = setInterval(() => { const e = $("#sec"); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) }, 1000);
       try {
-        const o = await api("/api/generate", "POST", { article: form.dtopic.trim(), article2: form.darticle.trim(), grade: form.grade, kind: "debate" });
+        const [o, box] = await Promise.all([
+          api("/api/generate", "POST", { article: form.dtopic.trim(), article2: form.darticle.trim(), grade: form.grade, kind: "debate" }),
+          api("/api/research", "POST", { mode: "box", motion: form.dtopic.trim(), grade: form.grade }).catch(() => ({ facts: [] })),
+        ]);
         const s2 = (x) => (typeof x === "string" ? x.trim() : ""), a2 = (x) => (Array.isArray(x) ? x.map(s2).filter(Boolean) : []);
         if (!s2(o.motion) || !s2(o.passage)) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
-        draft = { id: crypto.randomUUID(), title: s2(o.title), motion: s2(o.motion), article: s2(o.passage), original: form.darticle.trim(), terms: (o.terms || []).map((t) => ({ word: s2(t.word), meaning: s2(t.meaning) })).filter((t) => t.word), proHelp: a2(o.proHelp), conHelp: a2(o.conHelp),
+        draft = { id: crypto.randomUUID(), title: s2(o.title), motion: s2(o.motion), article: s2(o.passage), original: form.darticle.trim(), terms: (o.terms || []).map((t) => ({ word: s2(t.word), meaning: s2(t.meaning) })).filter((t) => t.word), proHelp: a2(o.proHelp), conHelp: a2(o.conHelp), facts: box.facts || [],
           vocab: [], quiz: [], cards: [], topic: { model: "", wrong: [] }, summary: { points: [], model: "" }, important: { hint: "", model: "" }, learned: { starters: [] },
           source: form.dsrc.trim(), grade: form.grade, published: true, kind: "debate", assigned: today(), due: "", isNew: true };
       } catch (e) { errMsg = e.message }
@@ -286,7 +289,10 @@ function editorView() {
     ${d.original ? `<details class="orig"><summary>선생님이 넣은 원문 보기</summary><div class="clip">${esc(d.original).replace(/\n/g, "<br>")}</div></details>` : ""}</div>
   <div class="card"><h3>알아 둘 낱말</h3>${(d.terms || []).map((t, i) => `<div class="grid2"><div>${field(`terms.${i}.word`, t.word, "낱말")}</div><div>${field(`terms.${i}.meaning`, t.meaning, "뜻")}</div></div>`).join("")}</div>
   <div class="card"><h3>생각 도우미 질문</h3><p class="muted">학생이 이유를 떠올릴 때 보는 질문이에요. 답을 알려 주지 않게 질문으로 써 주세요.</p>
-    <div class="grid2"><div>${(d.proHelp || []).map((x, i) => field(`proHelp.${i}`, x, "찬성 쪽 " + (i + 1))).join("")}</div><div>${(d.conHelp || []).map((x, i) => field(`conHelp.${i}`, x, "반대 쪽 " + (i + 1))).join("")}</div></div></div>` : ""}
+    <div class="grid2"><div>${(d.proHelp || []).map((x, i) => field(`proHelp.${i}`, x, "찬성 쪽 " + (i + 1))).join("")}</div><div>${(d.conHelp || []).map((x, i) => field(`conHelp.${i}`, x, "반대 쪽 " + (i + 1))).join("")}</div></div></div>
+  <div class="card"><h3>📚 자료 상자 <span class="muted" style="font-weight:400;font-size:15px">어린이 신문·공공기관·백과사전에서만 찾아요</span></h3>
+    ${(d.facts || []).length ? d.facts.map((f, i) => `<div class="item"><div class="hd"><b>${f.side === "pro" ? "👍 찬성" : "👎 반대"} · ${esc(f.title)}</b><button class="del" data-del="facts.${i}">빼기</button></div>${field(`facts.${i}.fact`, f.fact, "내용", 1)}<p class="muted" style="margin:4px 0 0">출처: <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a></p></div>`).join("") : '<p class="muted">아직 자료가 없어요.</p>'}
+    <div class="btns"><button class="ghost" id="mkFacts" type="button">${(d.facts || []).length ? "자료 다시 찾기" : "자료 찾기"}</button></div></div>` : ""}
   ${!isN(d) ? "" : `<div class="card"><h3>지문 <span class="muted" style="font-weight:400;font-size:15px">${esc(d.grade)}학년 · ${(d.article || "").replace(/\s/g, "").length}자${d.original ? " · 학년에 맞게 다듬음" : ""}</span></h3>
     <textarea data-p="article" class="psg">${esc(d.article)}</textarea>
     ${d.original ? `<details class="orig"><summary>원문 기사 보기</summary><div class="clip">${esc(d.original).replace(/\n/g, "<br>")}</div></details>` : ""}
@@ -322,6 +328,12 @@ function editorView() {
   $("#dDue").onchange = (e) => (draft.due = e.target.value);
   $("#cancel").onclick = () => { draft = null; errMsg = ""; teacherView() };
   $("#prev").onclick = () => studentView(draft, true);
+  $("#mkFacts") && ($("#mkFacts").onclick = async () => {
+    const b = $("#mkFacts"); b.disabled = true; b.innerHTML = '<span class="spin"></span>찾는 중… (30초쯤)';
+    try { const r = await api("/api/research", "POST", { mode: "box", motion: draft.motion, grade: draft.grade }); if (!r.facts?.length) throw new Error("자료를 찾지 못했어요. 다시 눌러 주세요."); draft.facts = r.facts; errMsg = "" }
+    catch (e) { errMsg = e.message }
+    editorView();
+  });
   $("#mkCards") && ($("#mkCards").onclick = async () => {
     const b = $("#mkCards"); b.disabled = true; b.innerHTML = '<span class="spin"></span>만드는 중…';
     try { const r = await api("/api/generate", "POST", { article: draft.article, grade: draft.grade, only: "cards" }); draft.cards = normCards(r.cards); if (!draft.cards.length) throw new Error("카드가 비어 있어요. 다시 눌러 주세요."); errMsg = "" }
@@ -493,7 +505,7 @@ async function studentView(set, preview) {
   const live = !preview && me.role === "student";
   const blank = { step: 0, v: {}, q: {}, topicW: "", topicC: null, sum: "", sumChk: {}, imp: "", impShown: false, learn: "", sent: {}, side: "", first: "", claim: "", r1: "", e1: "", r2: "", e2: "", opp: "", reb: "", speech: "", chat: [], msg: "", done: {} };
   const W = isW(set), D = isD(set), STP = W ? WSTEPS : D ? DSTEPS : STEPS, LAST = STP.length - 1, SUB = LAST - 1;
-  let aiBusy = false, aiErr = "";
+  let aiBusy = false, aiErr = "", qBusy = false, qErr = "";
   const key = "mhd-ans-" + me.id + "-" + set.id;
   let st = preview ? null : LS.get(key, null);
   if (live) {
@@ -598,16 +610,28 @@ async function studentView(set, preview) {
         ${st.chat.length ? '<p class="muted">AI와 토론을 시작해서 입장을 바꿀 수 없어요.</p>' : ""}
         ${st.side ? `<div class="card"><h3>왜 ${sideName}인가요? 처음 생각을 한두 문장으로 말해 보세요.</h3>${ta("dfirst", "first", "나는 ~라고 생각해요. 왜냐하면 …")}</div>` : '<p class="muted">찬성과 반대 중 하나를 골라요. 정답은 없어요. 까닭을 잘 말하는 것이 중요해요.</p>'}`;
       if (s >= 2 && s <= 5 && !st.side) body = `<h2>${STP[s]}</h2><p class="note">먼저 '2. 입장 고르기'에서 찬성이나 반대를 골라 주세요.</p>`;
+      const factCard = (f, key) => `<div class="fact ${f.side}"><b>${f.side === "pro" ? "👍" : "👎"} ${esc(f.title || "")}</b><p>${esc(f.fact || f.a)}</p>${(f.sources || (f.url ? [f] : [])).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(x.source)}</a>`).join(" ")}
+        <div class="btns"><button class="small ghost" data-use="${key}" data-to="e1">근거 1에 넣기</button><button class="small ghost" data-use="${key}" data-to="e2">근거 2에 넣기</button></div></div>`;
+      const facts = set.facts || [], mine = facts.filter((f) => f.side === st.side), theirs = facts.filter((f) => f.side !== st.side);
+      const qa = st.qa || [];
+      const boxHtml = (focusOther) => `<div class="card"><h3>📚 자료 상자</h3><p class="muted">믿을 만한 곳에서 모은 자료예요. 근거로 쓰면 출처가 함께 들어가요.</p>
+        ${facts.length ? `${(focusOther ? theirs : mine).map((f) => factCard(f, "f" + facts.indexOf(f))).join("")}
+        ${(focusOther ? mine : theirs).length ? `<details class="orig"><summary>${focusOther ? "내 쪽" : "상대 쪽"} 자료도 보기</summary>${(focusOther ? mine : theirs).map((f) => factCard(f, "f" + facts.indexOf(f))).join("")}</details>` : ""}` : '<p class="muted">이 토론에는 자료 상자가 없어요.</p>'}</div>
+        <div class="card"><h3>🔎 질문 도우미</h3><p class="muted">궁금한 것을 물어보면 어린이 신문·공공기관·백과사전에서 찾아 알려 줘요. <b>${Math.max(0, 5 - qa.length)}번</b> 더 물어볼 수 있어요.</p>
+          ${qa.map((x, i) => `<div class="qa"><p class="q">🙋 ${esc(x.q)}</p>${factCard({ side: st.side, title: "", a: x.a, sources: x.sources }, "q" + i)}</div>`).join("")}
+          ${qBusy ? '<p><span class="spin"></span>찾아보는 중… (10~30초)</p>' : qa.length < 5 ? `<div class="askrow"><input id="dq" maxlength="200" placeholder="예: 초등학생은 하루에 휴대전화를 얼마나 쓸까?"><button id="dAsk">물어보기</button></div>` : ""}
+          ${qErr ? `<p class="err">${esc(qErr)}</p>` : ""}</div>`;
+      if (s >= 2 && s <= 5 && !st.side) {}
       else if (s === 2) body = `<h2>주장 세우기</h2>${motionBox}
         <div class="card tip"><b>주장 → 이유 → 근거</b><br>주장은 내 생각 한 문장, 이유는 '왜냐하면', 근거는 이유가 맞다는 증거(지문 속 사실이나 내 경험)예요.</div>
         ${helps.length ? `<div class="card"><h3>💡 생각 도우미</h3>${helps.map((h) => `<p>· ${esc(h)}</p>`).join("")}</div>` : ""}
         <div class="card"><h3>내 주장</h3>${ta("dclaim", "claim", `나는 '${(set.motion || "").replace(/[.。]\s*$/, "")}'에 ${sideName}합니다.`, 60)}</div>
         <div class="card"><h3>이유 1</h3>${ta("dr1", "r1", "왜냐하면 …", 60)}<label style="margin-top:8px">근거 1 (지문 속 사실이나 내 경험)</label>${ta("de1", "e1", "예를 들어 …", 60)}</div>
-        <div class="card"><h3>이유 2</h3>${ta("dr2", "r2", "또 …", 60)}<label style="margin-top:8px">근거 2</label>${ta("de2", "e2", "실제로 …", 60)}</div>`;
+        <div class="card"><h3>이유 2</h3>${ta("dr2", "r2", "또 …", 60)}<label style="margin-top:8px">근거 2</label>${ta("de2", "e2", "실제로 …", 60)}</div>${boxHtml(false)}`;
       else if (s === 3) body = `<h2>상대 생각해 보기</h2>${motionBox}
         <div class="card tip">토론을 잘하는 친구는 상대가 할 말을 미리 생각해요. ${other} 쪽 친구라면 내 주장에 뭐라고 할까요?</div>
         <div class="card"><h3>${other} 쪽이 할 것 같은 말</h3>${ta("dopp", "opp", `${other} 쪽은 "…"라고 할 것 같아요.`)}</div>
-        <div class="card"><h3>나는 이렇게 받아칠래요</h3>${ta("dreb", "reb", "~라고 할 수 있지만, ~이기 때문에 ~입니다.")}</div>`;
+        <div class="card"><h3>나는 이렇게 받아칠래요</h3>${ta("dreb", "reb", "~라고 할 수 있지만, ~이기 때문에 ~입니다.")}</div>${boxHtml(true)}`;
       else if (s === 4) body = `<h2>주장 펼치기</h2>${motionBox}
         <div class="card"><h3>내가 정리한 것</h3><p><b>주장</b> ${esc(st.claim) || '<span class="muted">아직 없어요</span>'}</p><p><b>이유 1</b> ${esc(st.r1)} <span class="muted">${esc(st.e1)}</span></p><p><b>이유 2</b> ${esc(st.r2)} <span class="muted">${esc(st.e2)}</span></p></div>
         <div class="card"><h3>🎤 1분 동안 내 주장을 말해 보세요</h3><p class="muted">"저는 ~에 ${sideName}합니다. 첫째, … 둘째, … 그래서 ~해야 합니다." 순서로 말하면 좋아요.</p>
@@ -705,6 +729,23 @@ async function studentView(set, preview) {
       aiBusy = false; if (st.step === 5) { draw(); const c = app.querySelector(".chat"); c?.lastElementChild?.scrollIntoView({ block: "nearest", behavior: "smooth" }) }
     };
     $("#dRetry") && ($("#dRetry").onclick = () => askAI());
+    app.querySelectorAll("[data-use]").forEach((b) => (b.onclick = () => {
+      const k = b.dataset.use, to = b.dataset.to; let txt = "";
+      if (k[0] === "f") { const f = (set.facts || [])[+k.slice(1)]; if (f) txt = `${f.fact} (출처: ${f.source})` }
+      else { const x = (st.qa || [])[+k.slice(1)]; if (x) txt = `${x.a}${x.sources?.[0] ? ` (출처: ${x.sources[0].source})` : ""}` }
+      if (!txt) return; st[to] = (st[to] || "").trim() ? st[to].trimEnd() + " " + txt : txt; save();
+      if (st.step !== 2) { st.step = 2; draw(); scrollTo(0, 0) } else draw();
+      const el = $("#d" + to); el && el.scrollIntoView({ block: "center" });
+    }));
+    $("#dAsk") && ($("#dAsk").onclick = async () => {
+      const q = ($("#dq").value || "").trim(); if (q.length < 4) { qErr = "궁금한 것을 조금 더 자세히 적어 주세요."; return draw() }
+      if (preview === true) { qErr = "저장한 뒤 미리 보기에서 써 볼 수 있어요."; return draw() }
+      qBusy = true; qErr = ""; draw();
+      try { const r = await api("/api/research", "POST", { mode: "ask", setId: set.id, q }); st.qa = [...(st.qa || []), { q, a: r.answer, sources: r.sources || [] }]; save() }
+      catch (e) { qErr = e.message }
+      qBusy = false; draw();
+    });
+    $("#dq") && $("#dq").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) $("#dAsk").click() });
     $("#dStart") && ($("#dStart").onclick = () => { st.chat = [{ who: "me", text: (st.speech || st.claim).trim(), v: st.voice?.speech ? 1 : 0 }]; save(); askAI() });
     $("#dSend") && ($("#dSend").onclick = () => { const t = (st.msg || "").trim(); if (t.length < 2) { aiErr = "할 말을 적거나 🎤로 말해 주세요."; return draw() } stopMic(); st.chat = [...st.chat, { who: "me", text: t, v: st.voice?.msg ? 1 : 0 }]; st.msg = ""; if (st.voice) st.voice.msg = 0; save(); askAI() });
     if (D && s === 5 && st.chat.length && st.chat.at(-1).who === "me" && !aiBusy && !aiErr && preview !== true) askAI();
