@@ -59,3 +59,10 @@ drop policy if exists progress_teacher_read on public.progress;
 create policy progress_teacher_read on public.progress for select using (public.is_teacher());
 drop policy if exists progress_teacher_delete on public.progress;
 create policy progress_teacher_delete on public.progress for delete using (public.is_teacher());
+
+-- 테이블 접근 권한 (새 Supabase 프로젝트는 자동으로 주지 않음). 실제로 볼 수 있는 행은 위 RLS가 정한다.
+grant usage on schema public to authenticated, service_role;
+grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.sets, public.progress to authenticated;
+grant all on public.profiles, public.sets, public.progress to service_role;
+grant execute on function public.is_teacher() to authenticated;
