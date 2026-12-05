@@ -133,3 +133,4 @@ p.err#ocrMsg{margin:6px 0}
 .sc.s3{background:var(--okSoft);color:var(--ok)}.sc.s2{background:var(--yellowSoft);color:#8a6400}.sc.s1{background:var(--noSoft);color:var(--no)}
 .fbx{border:2px solid var(--yellow);background:var(--yellowSoft)}
 .fbx h3{color:var(--blue);margin-bottom:6px}
+.pwbox{display:inline-flex;gap:6px;align-items:center}.pwbox input{width:110px;padding:6px 10px}

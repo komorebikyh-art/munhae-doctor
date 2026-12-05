@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { filesToPages } from "./pages.js";
+import { pinToPassword } from "./pin.js";
 import { RUBRIC } from "../api/_rubric.js";
 
 const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
@@ -74,7 +75,7 @@ function loginView(msg = "") {
   <form id="lf" autocomplete="on">
     ${loginTab === "student"
       ? `<label for="li">아이디</label><input id="li" autocapitalize="off" autocomplete="username" placeholder="선생님께 받은 아이디">
-         <label for="lp">비밀번호 (숫자 6자리)</label><input id="lp" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">`
+         <label for="lp">비밀번호 (출결번호 4자리)</label><input id="lp" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">`
       : `<label for="li">이메일</label><input id="li" type="email" autocomplete="username">
          <label for="lp">비밀번호</label><input id="lp" type="password" autocomplete="current-password">`}
     ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
@@ -88,7 +89,7 @@ function loginView(msg = "") {
     if (!id || !pw) return loginView("아이디와 비밀번호를 넣어 주세요.");
     $("#lb").disabled = true; $("#lb").textContent = "들어가는 중…";
     const email = loginTab === "student" ? `${id.toLowerCase()}@${STU_DOMAIN}` : id;
-    const { error } = await sb.auth.signInWithPassword({ email, password: pw });
+    const { error } = await sb.auth.signInWithPassword({ email, password: loginTab === "student" ? pinToPassword(pw) : pw });
     if (error) return loginView(loginTab === "student" ? "아이디나 비밀번호가 달라요. 다시 해 볼까요?" : "로그인하지 못했어요: " + error.message);
     await boot();
   };
@@ -239,17 +240,16 @@ function editorView() {
   };
 }
 function studentsAdmin() {
-  const pw = String(Math.floor(100000 + Math.random() * 900000));
   app.innerHTML = `${tabs()}
   <h1>학생 계정</h1>
-  <p class="muted">학생마다 아이디와 숫자 6자리 비밀번호를 만들어 주세요. 학생은 집이나 학원에서 이 주소로 들어와 '학생' 탭에서 로그인해요.</p>
+  <p class="muted">학생마다 아이디를 만들고, 비밀번호는 학원 출결번호(숫자 4자리)를 넣어 주세요. 학생은 집이나 학원에서 이 주소로 들어와 '학생' 탭에서 로그인해요.</p>
   <div class="card"><h3>학생 추가</h3>
     <div class="grid2"><div><label for="sn">이름</label><input id="sn" placeholder="예: 김하늘" autocomplete="off"></div>
     <div><label for="sid">아이디 (영어 소문자·숫자)</label><input id="sid" placeholder="예: haneul" autocapitalize="off" autocomplete="off"></div></div>
-    <label for="spw">비밀번호 (숫자 6자리)</label><input id="spw" value="${pw}" inputmode="numeric" maxlength="6">
+    <label for="spw">비밀번호 (출결번호 4자리)</label><input id="spw" inputmode="numeric" maxlength="4" placeholder="예: 0412" autocomplete="off">
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="addS">추가하기</button></div>
-    <p class="muted">비밀번호는 지금 적어 두세요. 저장된 뒤에는 다시 볼 수 없고 새로 바꿀 수만 있어요.</p></div>
+    <p class="muted">출결번호가 바뀌면 아래 목록에서 '비밀번호 바꾸기'로 새 번호를 넣어 주세요.</p></div>
   <div class="card">${students.length ? `<table><thead><tr><th>이름</th><th>아이디</th><th></th></tr></thead><tbody>${students.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.login_id)}</td>
     <td style="text-align:right;white-space:nowrap"><button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">아직 학생이 없어요.</p>'}</div>`;
   bindTabs();
@@ -259,11 +259,16 @@ function studentsAdmin() {
     catch (e) { errMsg = e.message }
     studentsAdmin(); $("#sn").focus();
   };
-  app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = async () => {
-    const np = String(Math.floor(100000 + Math.random() * 900000));
-    b.disabled = true;
-    try { await api("/api/students", "PATCH", { id: b.dataset.pw, password: np }); b.textContent = "새 비밀번호: " + np }
-    catch (e) { b.textContent = e.message }
+  app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = () => {
+    const box = document.createElement("span"); box.className = "pwbox";
+    box.innerHTML = `<input inputmode="numeric" maxlength="4" placeholder="새 출결번호" aria-label="새 출결번호"><button class="small">저장</button>`;
+    b.replaceWith(box); const inp = box.querySelector("input"), ok = box.querySelector("button"); inp.focus();
+    ok.onclick = async () => {
+      if (!/^\d{4}$/.test(inp.value)) { inp.focus(); ok.textContent = "숫자 4자리"; return }
+      ok.disabled = true;
+      try { await api("/api/students", "PATCH", { id: b.dataset.pw, password: inp.value }); box.textContent = "바꿨어요" }
+      catch (e) { ok.disabled = false; ok.textContent = e.message }
+    };
   }));
   app.querySelectorAll("[data-rs]").forEach((b) => (b.onclick = async () => {
     if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "정말 삭제? (기록도 지워져요)"; return }
