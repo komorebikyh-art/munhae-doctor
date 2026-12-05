@@ -80,6 +80,7 @@ async function api(path, method, body) {
   const { data: { session } } = await sb.auth.getSession();
   const r = await fetch(path, { method, headers: { "content-type": "application/json", authorization: "Bearer " + (session?.access_token || "") }, body: body ? JSON.stringify(body) : undefined });
   const j = await r.json().catch(() => ({}));
+  if (r.status === 401) throw new Error("로그인이 끝났어요. 새로고침한 뒤 다시 로그인해 주세요. (쓰던 내용은 이 기기에 남아 있어요)");
   if (!r.ok) throw new Error(j.error || "서버 오류 (" + r.status + ")");
   return j;
 }
@@ -775,6 +776,8 @@ async function route() {
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { me = null; return loginView() }
+  { const { error } = await sb.auth.getUser(); // 다른 곳에서 로그아웃돼 세션이 끝났으면 다시 로그인
+    if (error && (error.status === 401 || error.status === 403 || /session|jwt/i.test(error.code || error.message || ""))) { await sb.auth.signOut({ scope: "local" }); me = null; return loginView("로그인이 끝났어요. 다시 로그인해 주세요.") } }
   const { data: prof } = await sb.from("profiles").select("id,role,name,login_id").eq("id", session.user.id).maybeSingle();
   if (!prof) { await sb.auth.signOut(); return loginView("이 계정은 아직 등록되지 않았어요. 선생님께 말해 주세요.") }
   me = prof;

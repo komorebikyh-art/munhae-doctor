@@ -18,7 +18,7 @@ export async function requireTeacher(req) {
   if (!env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return why("server-env-missing");
   const sb = admin();
   const { data, error } = await sb.auth.getUser(token);
-  if (error || !data?.user) return why(error?.status === 401 || error?.status === 403 ? "token-invalid" : error ? "server-key-problem" : "no-user");
+  if (error || !data?.user) return why(error?.status === 401 || error?.status === 403 || /session|jwt/i.test(error?.code || error?.message || "") ? "token-invalid" : error ? "server-key-problem" : "no-user");
   const { data: prof, error: pErr } = await sb.from("profiles").select("role").eq("id", data.user.id).single();
   if (pErr) return why("profile-missing");
   return prof?.role === "teacher" ? data.user : why("not-teacher");
