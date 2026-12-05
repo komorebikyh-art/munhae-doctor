@@ -21,10 +21,19 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind"];
 /* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => ymd(new Date());
+/* 학습 세트 종류(2026-12-06 코모). ready=false는 구성 확정 전 */
+const KINDS = [
+  { id: "news", name: "어린이 뉴스", icon: "📰", ready: true },
+  { id: "words", name: "문해력 고수의 단어 복습", icon: "🔤" },
+  { id: "srsd", name: "SRSD 따라 글쓰기", icon: "✍️" },
+  { id: "debate", name: "토론 연습", icon: "🗣️" },
+  { id: "textbook", name: "교과서 지문 문해력", icon: "📘" },
+];
+const kindOf = (s) => KINDS.find((k) => k.id === (s?.kind || "news")) || KINDS[0];
 const forSet = (s) => (s.assignees ? students.filter((x) => s.assignees.includes(x.id)) : students);
 const whoLabel = (s) => { if (!s.assignees) return "전체 학생"; const n = forSet(s); return n.length ? (n.length <= 3 ? n.map((x) => x.name).join(", ") : `${n.slice(0, 2).map((x) => x.name).join(", ")} 외 ${n.length - 2}명`) : "배정한 학생 없음" };
 const assignedOf = (s) => s.assigned || (s.createdAt ? ymd(new Date(s.createdAt)) : today());
@@ -110,7 +119,7 @@ async function logout() { await sb.auth.signOut(); me = null; sets = []; student
 function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
 
 /* ---------- 선생님 ---------- */
-const form = { adapt: true, ...LS.get("mhd-form", { article: "", source: "", grade: "3~4" }) };
+const form = { adapt: true, kind: "news", ...LS.get("mhd-form", { article: "", source: "", grade: "3~4" }) };
 const tabs = () => `<nav class="tabs"><button class="${tTab === "sets" ? "on" : ""}" data-tab="sets">복습 세트</button><button class="${tTab === "students" ? "on" : ""}" data-tab="students">학생 계정 (${students.length})</button>${POINTS_ON ? `<button class="${tTab === "points" ? "on" : ""}" data-tab="points">⭐ 포인트</button>` : ""}</nav>`;
 function bindTabs() { app.querySelectorAll("[data-tab]").forEach((b) => (b.onclick = () => { tTab = b.dataset.tab; errMsg = ""; teacherView() })) }
 function teacherNav() { topNav.innerHTML = `<span class="who">${esc(me.name)} 선생님</span><button class="small ghost" id="out">로그아웃</button>`; $("#out").onclick = logout }
@@ -120,8 +129,12 @@ function teacherView() {
   if (resultsFor) return resultsView(resultsFor);
   if (tTab === "students") return studentsAdmin();
   if (tTab === "points" && POINTS_ON) return pointsAdmin();
+  const K = kindOf(form);
   app.innerHTML = `${tabs()}
-  <h1>오늘 기사로 복습 세트 만들기</h1>
+  <h1>학습 세트 만들기</h1>
+  <div class="kinds">${KINDS.map((k) => `<button type="button" class="${k.id === K.id ? "on" : ""}" data-kind="${k.id}">${k.icon} ${esc(k.name)}${k.ready ? "" : ' <small>준비 중</small>'}</button>`).join("")}</div>
+  ${K.ready ? "" : `<div class="card note"><h3>${K.icon} ${esc(K.name)}</h3><p>이 종류는 학습 구성을 선생님과 정한 뒤에 열려요. 지금은 '어린이 뉴스'로 만들 수 있어요.</p></div>`}
+  <div ${K.ready ? "" : "hidden"}>
   <p class="muted">기사를 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
   <div class="card">
     <div class="srcrow"><label for="art" style="margin:0">기사 본문</label>
@@ -136,10 +149,10 @@ function teacherView() {
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
     <p class="muted">보통 30초~1분 걸려요.</p>
-  </div>
+  </div></div>
   <h2 style="margin-top:34px">저장한 세트</h2>
   <div class="card">${sets.length ? sets.map((s) => `
-    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}<br>👥 ${esc(whoLabel(s))}</span></span>
+    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}<br>${kindOf(s).icon} ${esc(kindOf(s).name)} · 👥 ${esc(whoLabel(s))}</span></span>
     <button class="small" data-res="${esc(s.id)}">학생 결과</button>
     <button class="small ghost" data-open="${esc(s.id)}">미리 보기</button>
     <button class="small ghost" data-edit="${esc(s.id)}">고치기</button>
@@ -148,6 +161,7 @@ function teacherView() {
   bindTabs();
   const sync = () => { form.article = $("#art").value; form.source = $("#src").value; form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
   ["#art", "#src", "#gr", "#adapt"].forEach((s) => $(s).addEventListener("input", sync)); $("#adapt").addEventListener("change", sync);
+  app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { form.kind = b.dataset.kind; LS.set("mhd-form", form); errMsg = ""; teacherView() }));
   $("#ocrBtn").onclick = () => $("#ocrFile").click();
   $("#ocrFile").onchange = async (e) => {
     const files = [...e.target.files]; e.target.value = "";
@@ -190,7 +204,7 @@ function teacherView() {
       const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade, adapt: !!form.adapt }));
       if (!n.vocab.length || !n.quiz.length) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
       const adapted = n.passage && n.passage.length >= 80;
-      draft = { id: crypto.randomUUID(), article: adapted ? n.passage : form.article.trim(), original: adapted ? form.article.trim() : "", source: form.source.trim(), grade: form.grade, published: true, ...n, assigned: today(), due: "", isNew: true };
+      draft = { id: crypto.randomUUID(), article: adapted ? n.passage : form.article.trim(), original: adapted ? form.article.trim() : "", source: form.source.trim(), grade: form.grade, published: true, ...n, kind: form.kind || "news", assigned: today(), due: "", isNew: true };
     } catch (e) { errMsg = e.message }
     clearInterval(tk); busy = false; teacherView(); scrollTo(0, 0);
   };
@@ -408,7 +422,7 @@ async function studentHome() {
   const todo = vis.filter((s) => !isDone(s)).sort((a, b) => (a.due || "9999").localeCompare(b.due || "9999") || assignedOf(b).localeCompare(assignedOf(a)));
   const done = vis.filter(isDone);
   const card = (s, d) => { const r = p[s.id], fresh = !r && !d;
-    return `<button class="choice art hw${d ? " fin" : ""}" data-s="${esc(s.id)}"><span class="hwt">${fresh ? '<span class="tag new">새 숙제</span>' : ""}${d ? "" : dueTag(s.due)}<b>${esc(s.title || "제목 없음")}</b></span>
+    return `<button class="choice art hw${d ? " fin" : ""}" data-s="${esc(s.id)}"><span class="hwt"><span class="kicon" title="${esc(kindOf(s).name)}">${kindOf(s).icon}</span>${fresh ? '<span class="tag new">새 숙제</span>' : ""}${d ? "" : dueTag(s.due)}<b>${esc(s.title || "제목 없음")}</b></span>
       <span class="muted">${md(assignedOf(s))} 내줌${s.due ? ` · ${md(s.due)}까지` : ""} · ${d ? `제출했어요 ✓${POINTS_ON && evBy[s.id] ? ` · <b class="ptplus">+${pointsFor(evBy[s.id], s).sum}점</b>` : ""}` : r ? `${r.done_n}/7단계 했어요` : "아직 안 했어요"}</span></button>` };
   const recent = done.slice(0, 5), old = done.slice(5);
   app.innerHTML = `<h1>${esc(me.name)}, 반가워요!</h1>

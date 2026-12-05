@@ -170,3 +170,9 @@ textarea.psg{min-height:260px;line-height:1.7}
 .mic.on{background:#d92d20;border-color:#d92d20;color:#fff;animation:micp 1.2s ease-in-out infinite}.mic.on:hover{background:#b42318;color:#fff}
 @keyframes micp{50%{box-shadow:0 0 0 8px rgba(217,45,32,.18)}}
 @media(prefers-reduced-motion:reduce){.mic.on{animation:none}}
+.kinds{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;margin-bottom:6px}
+.kinds button{flex:none;background:#fff;color:var(--ink,#1a1a1a);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-weight:700;min-height:44px}
+.kinds button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.kinds button:hover:not(.on){background:var(--blueSoft);color:var(--blue)}
+.kinds small{font-size:12px;font-weight:500;opacity:.75;margin-left:2px}
+.kicon{font-size:18px}
