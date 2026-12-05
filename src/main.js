@@ -362,6 +362,7 @@ async function studentView(set, preview) {
     return `<button class="${cls}" data-c="${id}" data-i="${i}" ${picked != null ? "disabled" : ""}>${esc(o)}</button>` }).join("") +
     (picked != null ? `<div class="fb ${opts[picked] === answer ? "ok" : "no"}">${opts[picked] === answer ? "맞았어요!" : "아쉬워요. 초록색이 정답이에요."}${explain ? " " + esc(explain) : ""}</div>` : "");
   const draw = () => {
+    const y0 = scrollY;
     const s = st.step, doneN = Object.keys(st.done).length;
     let body = "";
     if (s === 0) body = `<h2>${esc(set.title)}</h2><p class="muted">형광펜 친 낱말을 눈여겨보며 천천히 읽어 보세요.</p><div class="clip">${marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div>`;
@@ -408,7 +409,8 @@ async function studentView(set, preview) {
       const go = (d) => cn.scrollTo({ left: (idx() + d) * cn.clientWidth, behavior: "smooth" });
       $("#cnP").onclick = () => go(-1); $("#cnN").onclick = () => go(1);
       cn.addEventListener("scroll", () => { $("#cnI").textContent = `${Math.min(n, idx() + 1)} / ${n}` }, { passive: true }) }
-    app.querySelector(".steps .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    { const on = app.querySelector(".steps .on"), bar = on?.parentElement; if (bar) bar.scrollLeft = on.offsetLeft - bar.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2 }
+    scrollTo(0, y0);
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
     $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });
     $("#nextS") && ($("#nextS").onclick = () => { st.done[s] = 1; st.step++; save(); if (s === 6 && live) submit(); draw(); scrollTo(0, 0) });
