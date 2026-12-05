@@ -534,7 +534,7 @@ async function studentView(set, preview) {
       const has = (i) => { const w = set.vocab[i].word.replace(/다$/, ""); return (st.sent[i] || "").replace(/\s/g, "").includes(w.replace(/\s/g, "")) };
       if (s === 0) body = `<h2>${esc(set.title)}</h2><p class="muted">오늘 익힐 낱말이에요. 하나씩 소리 내어 읽어 보세요.</p><div class="wgrid">${set.vocab.map((v) => `<div class="card wcard"><span class="word">${esc(v.word)}</span>${v.hanja ? `<span class="hanja">${esc(v.hanja)}</span>` : ""}</div>`).join("")}</div>${set.source ? `<p class="muted">교재: ${esc(set.source)}</p>` : ""}`;
       if (s === 2) body = `<h2>문장 말하기</h2><p class="muted">🎤를 누르고 낱말이 들어간 문장을 말해 보세요. 말한 문장은 고칠 수 있어요.</p>` + set.vocab.map((v, i) => `<div class="card"><span class="word">${esc(v.word)}</span>${v.hanja ? `<span class="hanja">${esc(v.hanja)}</span>` : ""}
-        <p style="margin:6px 0">‘${esc(v.word)}’를 넣어 문장을 만들어 말해 보세요.${v.hint ? ` <span class="muted">${esc(v.hint)}</span>` : ""}</p>
+        <p style="margin:6px 0">‘${esc(v.word)}’ 낱말을 넣어 문장을 만들어 말해 보세요.${v.hint ? ` <span class="muted">${esc(v.hint)}</span>` : ""}</p>
         <textarea id="sn${i}" data-sn="${i}" style="min-height:70px" placeholder="예: …">${esc(st.sent[i] || "")}</textarea>
         <p class="muted wchk" id="wc${i}">${st.sent[i] ? (has(i) ? "✓ 낱말이 들어 있어요." : "⚠ 낱말이 들어갔는지 확인해 보세요.") : ""}</p>
         ${st.sent[i] && v.example ? `<details class="orig"><summary>예문 보기</summary><p class="model">${esc(v.example)}</p></details>` : ""}</div>`).join("");
