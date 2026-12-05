@@ -55,7 +55,9 @@ export default async function handler(req, res) {
   if (article.trim().length < 80) return send(res, 400, { error: "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
-  const client = new Anthropic({ apiKey: env("ANTHROPIC_API_KEY") });
+  const key = env("ANTHROPIC_API_KEY");
+  if (!/^sk-ant-[\x21-\x7e]+$/.test(key)) return send(res, 500, { error: "서버의 AI 키가 잘리거나 가려진 형태로 저장돼 있어요. 키 전체를 다시 넣어 주세요." });
+  const client = new Anthropic({ apiKey: key });
   try {
     const msg = await client.beta.messages
       .stream({
