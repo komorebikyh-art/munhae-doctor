@@ -125,3 +125,11 @@ p.err#ocrMsg{margin:6px 0}
 .cnc p{font-size:19px;line-height:1.6;margin:0;max-width:30em}
 .cnnav{display:flex;justify-content:center;align-items:center;gap:16px;margin-top:10px;font-weight:700;color:var(--sub)}
 @media(prefers-reduced-motion:reduce){.cn{scroll-behavior:auto}}
+/* 평가 */
+.tag.ok{background:var(--okSoft);color:var(--ok)}
+.evrow{border-top:1px dashed var(--line);padding-top:6px}
+.evc{font-size:14px;color:var(--sub);margin-top:-4px}
+.sc{display:inline-block;font-size:13px;font-weight:800;border-radius:6px;padding:0 7px;margin-left:4px}
+.sc.s3{background:var(--okSoft);color:var(--ok)}.sc.s2{background:var(--yellowSoft);color:#8a6400}.sc.s1{background:var(--noSoft);color:var(--no)}
+.fbx{border:2px solid var(--yellow);background:var(--yellowSoft)}
+.fbx h3{color:var(--blue);margin-bottom:6px}

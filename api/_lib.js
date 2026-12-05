@@ -24,6 +24,14 @@ export async function requireTeacher(req) {
   return prof?.role === "teacher" ? data.user : why("not-teacher");
 }
 
+// 로그인한 아무 사용자(학생 포함). 아니면 null.
+export async function requireUser(req) {
+  const token = (req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (!token || !env("SUPABASE_URL") || !env("SUPABASE_SERVICE_ROLE_KEY")) return null;
+  const { data, error } = await admin().auth.getUser(token);
+  return error || !data?.user ? null : data.user;
+}
+
 export const denied = (req) => ({ error: "선생님 로그인이 필요해요.", why: req.authWhy || "" });
 
 // Supabase 오류 원문에 키가 섞일 수 있어 그런 경우는 일반 문구로 바꾼다.

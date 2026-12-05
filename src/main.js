@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { filesToPages } from "./pages.js";
+import { RUBRIC } from "../api/_rubric.js";
 
 const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
 const STU_DOMAIN = import.meta.env.VITE_STUDENT_EMAIL_DOMAIN || "students.example.com";
@@ -270,21 +271,36 @@ function studentsAdmin() {
     studentsAdmin();
   }));
 }
+const RUB = [["topic", "주제", "topicW"], ["summary", "요약", "sum"], ["important", "중요한 점", "imp"], ["learned", "배운 점", "learn"]];
 async function resultsView(id) {
   const set = sets.find((x) => x.id === id); if (!set) { resultsFor = null; return teacherView() }
   app.innerHTML = '<p class="muted"><span class="spin"></span>결과를 불러오는 중…</p>';
-  const { data: rows } = await sb.from("progress").select("*").eq("set_id", id);
+  const [{ data: rows }, { data: evs }] = await Promise.all([sb.from("progress").select("*").eq("set_id", id), sb.from("evals").select("*").eq("set_id", id)]);
   if (resultsFor !== id) return;
   const bySid = Object.fromEntries((rows || []).map((r) => [r.student_id, r]));
+  const evBy = Object.fromEntries((evs || []).map((r) => [r.student_id, r]));
   const nv = set.vocab.length, nq = set.quiz.length;
   const ans = (t) => (t ? esc(t) : '<span class="muted">안 썼어요</span>');
+  const when = (t) => esc(new Date(t).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }));
+  const nSub = students.filter((s) => evBy[s.id]).length;
   app.innerHTML = `<div class="btns" style="margin:0 0 12px"><button class="small ghost" id="bk">← 세트 목록</button></div>
-  <h1>${esc(set.title)}</h1><p class="muted">학생별 결과예요. 이름을 누르면 쓴 글이 보여요.</p>
-  ${students.length ? `<div class="card">${students.map((s) => { const r = bySid[s.id]; const st = r?.state || {};
-    return `<details class="res"><summary><b>${esc(s.name)}</b><span>${r ? `${r.done_n}/7단계 · 낱말 ${r.v_ok}/${nv} · 내용 ${r.q_ok}/${nq}` : '<span class="muted">아직 안 했어요</span>'}</span></summary>
-    ${r ? `<p><b>주제</b><br>${ans(st.topicW)}</p><p><b>요약</b><br>${ans(st.sum)}</p><p><b>중요한 점</b><br>${ans(st.imp)}</p><p><b>배운 점</b><br>${ans(st.learn)}</p><p class="muted">마지막 기록: ${esc(new Date(r.updated_at).toLocaleString("ko-KR"))}</p>` : ""}</details>` }).join("")}</div>`
-    : '<p class="note">학생 계정이 아직 없어요. "학생 계정" 탭에서 먼저 만들어 주세요.</p>'}`;
+  <h1>${esc(set.title)}</h1><p class="muted">제출 ${nSub}/${students.length}명. 이름을 누르면 쓴 글과 AI 평가가 보여요. AI 평가는 참고용이니 코멘트를 고쳐 남겨 주세요.</p>
+  ${students.length ? `<div class="card">${students.map((s) => { const r = bySid[s.id], ev = evBy[s.id]; const st = r?.state || {}, it = ev?.result?.items || {};
+    return `<details class="res"><summary><b>${esc(s.name)}</b><span>${ev ? `<span class="tag ok">제출 ${when(ev.submitted_at)}</span> 글 ${ev.total}/12 · ` : r ? '<span class="tag">푸는 중</span> ' : ""}${r ? `${r.done_n}/7단계 · 낱말 ${r.v_ok}/${nv} · 내용 ${r.q_ok}/${nq}` : '<span class="muted">아직 안 했어요</span>'}</span></summary>
+    ${r ? RUB.map(([k, n, f]) => `<div class="evrow"><p><b>${n}</b>${it[k] ? ` <span class="sc s${it[k].score}">${it[k].score}/3</span>` : ""}<br>${ans(st[f])}</p>${it[k]?.comment ? `<p class="evc">AI: ${esc(it[k].comment)}</p>` : ""}</div>`).join("") : ""}
+    ${ev ? `<p class="model"><b>학생에게 보인 말</b><br>👍 ${esc(ev.result?.praise)}<br>👉 ${esc(ev.result?.next)}</p>
+      <label for="tn-${esc(s.id)}">선생님 코멘트 (학생에게도 보여요)</label><textarea id="tn-${esc(s.id)}" data-tn="${esc(s.id)}" style="min-height:80px">${esc(ev.teacher_note)}</textarea>
+      <div class="btns" style="margin-top:8px"><button class="small" data-tns="${esc(s.id)}">코멘트 저장</button><span class="muted" id="tm-${esc(s.id)}"></span></div>` : ""}
+    ${r ? `<p class="muted">마지막 기록: ${when(r.updated_at)}</p>` : ""}</details>` }).join("")}</div>`
+    : '<p class="note">학생 계정이 아직 없어요. "학생 계정" 탭에서 먼저 만들어 주세요.</p>'}
+  <details class="res" style="margin-top:18px"><summary><b>채점 기준표 보기 (초안)</b></summary><p class="muted">주제·요약·중요한 점·배운 점을 각각 1~3점으로 봐요. 맞춤법은 점수에 넣지 않아요. 기준을 바꾸고 싶으면 말씀해 주세요.</p>
+    ${RUBRIC.map((r) => `<p><b>${esc(r.name)}</b><br>${[3, 2, 1].map((n) => `<span class="sc s${n}">${n}점</span> ${esc(r.levels[n])}`).join("<br>")}</p>`).join("")}</details>`;
   $("#bk").onclick = () => { resultsFor = null; teacherView() };
+  app.querySelectorAll("[data-tns]").forEach((b) => (b.onclick = async () => {
+    const sid = b.dataset.tns, v = $("#tn-" + sid).value, m = $("#tm-" + sid); b.disabled = true;
+    const { error } = await sb.from("evals").update({ teacher_note: v, updated_at: new Date().toISOString() }).eq("set_id", id).eq("student_id", sid);
+    m.textContent = error ? "저장하지 못했어요." : "저장했어요."; b.disabled = false;
+  }));
 }
 
 /* ---------- 학생 ---------- */
@@ -320,6 +336,15 @@ async function studentView(set, preview) {
     saveErr = !!error; const n = $("#saveNote"); if (n) n.hidden = !saveErr;
     writing = false; if (again) { again = false; push() }
   };
+  let evalBusy = false, evalErr = "", fb = null, note = "";
+  const submit = async () => {
+    evalBusy = true; evalErr = ""; draw();
+    clearTimeout(tmr); await push();
+    try { const r = await api("/api/evaluate", "POST", { setId: set.id }); fb = r; st.submitted = Date.now(); save() }
+    catch (e) { evalErr = e.message }
+    evalBusy = false; if (st.step === 7) draw();
+  };
+  if (live) { const { data: ev } = await sb.from("evals").select("result,teacher_note").eq("student_id", me.id).eq("set_id", set.id).maybeSingle(); if (ev) { fb = ev.result; note = ev.teacher_note } }
   const save = () => { if (preview) return; st._t = Date.now(); LS.set(key, st); if (live) { clearTimeout(tmr); tmr = setTimeout(push, 1200) } };
 
   if (preview) { topNav.innerHTML = `<button class="small ghost" id="back">${preview === true ? "고치기로 돌아가기" : "세트 목록으로"}</button>`; $("#back").onclick = () => (preview === true ? editorView() : teacherView()) }
@@ -354,12 +379,16 @@ async function studentView(set, preview) {
       <div class="btns" style="margin:0 0 10px">${set.learned.starters.filter(Boolean).map((x, i) => `<button class="small ghost" data-st="${i}">${esc(x)}…</button>`).join("")}</div><textarea id="le" style="min-height:140px">${esc(st.learn)}</textarea></div>`;
     if (s === 7) { const { vOk, qOk } = scores(set, st);
       const cards = (set.cards || []).filter((c) => c.title || c.text), showCards = cards.length && (st.done[6] || preview);
-      body = (showCards ? `<h2>📖 기사 한눈에 보기</h2><p class="muted">옆으로 넘기며 오늘 읽은 기사를 정리해 보세요.</p>
+      const fbBox = !live ? "" : evalBusy ? '<div class="card fbx"><span class="spin"></span>선생님께 제출하고 있어요…</div>'
+        : evalErr ? `<div class="card fbx"><p class="err">${esc(evalErr)}</p><div class="btns"><button id="resub">다시 제출하기</button></div></div>`
+        : fb ? `<div class="card fbx"><h3>📝 선생님께 제출했어요</h3><p>👍 ${esc(fb.praise)}</p><p>👉 ${esc(fb.next)}</p>${note ? `<p class="model"><b>선생님 한마디</b><br>${esc(note)}</p>` : ""}</div>`
+        : st.done[6] ? '<div class="card fbx"><p>아직 제출하지 않았어요.</p><div class="btns"><button id="resub">제출하기</button></div></div>' : "";
+      body = fbBox + (showCards ? `<h2>📖 기사 한눈에 보기</h2><p class="muted">옆으로 넘기며 오늘 읽은 기사를 정리해 보세요.</p>
       <div class="cn" id="cn">${cards.map((c, i) => `<section class="cnc c${i % 4}" aria-label="${i + 1}번째 카드"><span class="cnn">${i + 1} / ${cards.length}</span><div class="cne" aria-hidden="true">${esc(c.emoji)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></section>`).join("")}</div>
       <div class="cnnav"><button class="small ghost" id="cnP" aria-label="이전 카드">◀</button><span id="cnI">1 / ${cards.length}</span><button class="small ghost" id="cnN" aria-label="다음 카드">▶</button></div>` : "") +
       `<h2${showCards ? ' style="margin-top:28px"' : ""}>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
       <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>중요한 점</b><br>${esc(st.imp) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>배운 점</b><br>${esc(st.learn) || '<span class="muted">아직 안 썼어요</span>'}</p></div>
-      <p class="note">${live ? "잘했어요! 쓴 글과 점수가 선생님께 저장됐어요." : "미리 보기라 저장되지 않아요."}</p><div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
+      ${live ? "" : '<p class="note">미리 보기라 저장·제출되지 않아요.</p>'}<div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
     app.innerHTML = `${preview === true ? '<p class="note">미리 보기예요. 아직 저장하지 않았어요.</p>' : preview ? '<p class="note">선생님 미리 보기예요. 학생 결과에는 들어가지 않아요.</p>' : ""}
       <p class="err" id="saveNote" ${saveErr ? "" : "hidden"}>인터넷 연결이 불안해 아직 저장하지 못했어요. 이 기기에는 남아 있어요.</p>
       <div class="bar"><i style="width:${Math.round((doneN / 7) * 100)}%"></i></div>
@@ -377,7 +406,8 @@ async function studentView(set, preview) {
     app.querySelector(".steps .on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
     app.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => { st.step = +b.dataset.go; save(); draw(); scrollTo(0, 0) }));
     $("#prevS") && ($("#prevS").onclick = () => { st.step--; save(); draw(); scrollTo(0, 0) });
-    $("#nextS") && ($("#nextS").onclick = () => { st.done[s] = 1; st.step++; save(); draw(); scrollTo(0, 0) });
+    $("#nextS") && ($("#nextS").onclick = () => { st.done[s] = 1; st.step++; save(); if (s === 6 && live) submit(); draw(); scrollTo(0, 0) });
+    $("#resub") && ($("#resub").onclick = () => submit());
     app.querySelectorAll("[data-c]").forEach((b) => (b.onclick = () => { const c = b.dataset.c, i = +b.dataset.i;
       if (c === "t") st.topicC = i; else st[c[0]][+c.slice(1)] = i; save(); draw() }));
     const bind = (id, k, re) => { const e = $("#" + id); if (e) e.addEventListener("input", () => { st[k] = e.value; save(); if (re) re() }) };
