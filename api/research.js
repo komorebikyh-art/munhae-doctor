@@ -28,6 +28,7 @@ ${RULES}
 {"answer":"2~3문장","sources":[{"source":"사이트 이름","url":"https://..."}]}`;
 
 const pickJson = (t) => { const m = t.match(/```json\s*([\s\S]*?)```/); const s = m ? m[1] : t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1); return JSON.parse(s) };
+const cleanUrl = (u) => String(u || "").replace(/;jsessionid=[^?#]*/i, "");
 const okUrl = (u) => { try { const h = new URL(u).hostname; return /^https?:/.test(u) && SAFE_DOMAINS.some((d) => h === d || h.endsWith("." + d)) } catch { return false } };
 
 // 검색 도구가 받지 않는 사이트는 빼고 다시 시도한다(사이트가 AI 검색을 막아 둔 경우).
@@ -74,7 +75,7 @@ export default async function handler(req, res) {
         if (!t) return [];
         let raw = []; try { raw = pickJson(t).facts || [] } catch { console.warn("[research] box json", side, t.slice(0, 200)) }
         if (!raw.length) console.log("[research] box empty", side, t.slice(0, 300).replace(/\s+/g, " "));
-        return raw.filter((f) => f && okUrl(f.url)).slice(0, 3).map((f) => ({ side, title: clip(f.title, 30), fact: clip(f.fact, 300), source: clip(f.source, 40), url: clip(f.url, 500) }));
+        return raw.filter((f) => f && okUrl(f.url)).slice(0, 3).map((f) => ({ side, title: clip(f.title, 30), fact: clip(f.fact, 300), source: clip(f.source, 40), url: clip(cleanUrl(f.url), 500) }));
       }));
       const facts = got.flat();
       if (!facts.length) return send(res, 422, { error: "자료를 찾지 못했어요. 다시 눌러 주세요." });
@@ -95,7 +96,7 @@ export default async function handler(req, res) {
       const t = await run(client, ASK_SYSTEM(clip(set.content.motion, 300), set.grade), `<question>${question}</question>`, 5);
       if (!t) return send(res, 422, { error: "이 질문은 답하기 어려워요. 다르게 물어볼까요?" });
       const o = pickJson(t);
-      const sources = (o.sources || []).filter((x) => x && okUrl(x.url)).slice(0, 3).map((x) => ({ source: clip(x.source, 40), url: clip(x.url, 500) }));
+      const sources = (o.sources || []).filter((x) => x && okUrl(x.url)).slice(0, 3).map((x) => ({ source: clip(x.source, 40), url: clip(cleanUrl(x.url), 500) }));
       if (!teacher) await sb.from("qa_log").insert({ student_id: user.id, set_id: setId, question, answer: clip(o.answer, 600) });
       return send(res, 200, { answer: clip(o.answer, 600), sources, left: teacher ? ASK_LIMIT : ASK_LIMIT - used - 1 });
     }
