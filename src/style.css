@@ -248,11 +248,8 @@ body{background:var(--bg)}
 .top button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
 .top button.ghost:hover:not(:disabled){background:rgba(255,255,255,.12)}
 .card{border-radius:18px;border-color:var(--line);box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px -16px rgba(11,45,178,.18)}
-h1{letter-spacing:-.03em}
-h2{color:#16204a}
 button{border-radius:12px}
 .btns>button:not(.ghost):not(.small):not(.del),#lb,.peekbtn{box-shadow:0 8px 18px -10px rgba(11,45,178,.6)}
-input,textarea,select{background:#f8f9fc;border-color:var(--line)}
 .tabs{border-bottom-color:var(--line)}
 .tabs button.on{border-bottom-color:var(--yellow);color:var(--blue)}
 .note{border:1px solid rgba(11,45,178,.12)}
