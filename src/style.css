@@ -217,3 +217,9 @@ textarea.psg{min-height:260px;line-height:1.7}
 .authcard label.keep{display:flex;align-items:center;gap:8px;margin:14px 0 4px;font-weight:600;cursor:pointer}
 .authcard label.keep input{width:20px;height:20px;margin:0;accent-color:var(--blue)}
 .authcard label.keep .muted{font-weight:400;font-size:13px}
+
+/* 문제 유형·영역 */
+.qtype{display:inline-block;font-size:12px;font-weight:700;color:var(--blue);background:var(--blueSoft,#eef1fb);border-radius:999px;padding:2px 10px;margin-bottom:4px}
+.areas{margin:6px 0;line-height:2}
+.area{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;margin-right:4px}
+.area.hi{background:#e6f6ec;color:#17803d}.area.mid{background:#fff6d6;color:#8a6500}.area.lo{background:#fde8e4;color:#b3361b}

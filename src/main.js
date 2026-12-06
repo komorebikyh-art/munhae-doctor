@@ -37,7 +37,7 @@ const KINDS = [
   { id: "words", name: "문해력 고수의 단어 복습", icon: "🔤", ready: true },
   { id: "srsd", name: "SRSD 따라 글쓰기", icon: "✍️" },
   { id: "debate", name: "토론 연습", icon: "🗣️", ready: true },
-  { id: "textbook", name: "교과서 지문 문해력", icon: "📘" },
+  { id: "textbook", name: "교과서·책 지문 문해력", icon: "📘", ready: true },
 ];
 const WSTEPS = ["낱말 보기", "뜻 찾기", "문장 말하기", "끝"];
 const isW = (s) => s?.kind === "words";
@@ -45,6 +45,11 @@ const DSTEPS = ["논제 읽기", "입장 고르기", "주장 세우기", "상대
 const isD = (s) => s?.kind === "debate";
 const isN = (s) => !isW(s) && !isD(s);
 const nSteps = (s) => (isW(s) ? WSTEPS.length - 1 : isD(s) ? DSTEPS.length - 1 : 7);
+// 문제 유형 체계 v1(api/_types.js와 같은 코드). 학생 결과·리포트에서 영역별로 묶어 본다.
+const AREAS = { V: "어휘", F: "사실 이해", S: "구조·요약", I: "추론", C: "적용·비판" };
+const TYPE_NAMES = { V1: "낱말 뜻 짐작", V2: "어휘 활용", V3: "관용 표현·한자어", F1: "세부 내용", F2: "근거 찾기", F3: "가리키는 말·이어 주는 말", S1: "중심 내용", S2: "순서·분류", I1: "숨은 까닭", I2: "생략·결과 짐작", I3: "비유·제목 의미", C1: "새 상황 적용", C2: "알맞지 않게 말한 친구" };
+const isB = (s) => s?.kind === "textbook";
+const docW = (s) => (isB(s) ? "글" : "기사");
 const kindOf = (s) => KINDS.find((k) => k.id === (s?.kind || "news")) || KINDS[0];
 const forSet = (s) => (s.assignees ? students.filter((x) => s.assignees.includes(x.id)) : students);
 const whoLabel = (s) => { if (!s.assignees) return "전체 학생"; const n = forSet(s); return n.length ? (n.length <= 3 ? n.map((x) => x.name).join(", ") : `${n.slice(0, 2).map((x) => x.name).join(", ")} 외 ${n.length - 2}명`) : "배정한 학생 없음" };
@@ -64,7 +69,7 @@ function normalize(o) {
     passage: s(o.passage),
     title: s(o.title),
     vocab: arr(o.vocab, 8).map((v) => ({ word: s(v.word), hanja: s(v.hanja), meaning: s(v.meaning), example: s(v.example), wrong: w3(v.wrong), hint: s(v.hint) })).filter((v) => v.word),
-    quiz: arr(o.quiz, 6).map((q) => ({ q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), explain: s(q.explain) })).filter((q) => q.q),
+    quiz: arr(o.quiz, 12).map((q) => ({ type: TYPE_NAMES[q.type] ? q.type : "", q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), whyWrong: w3(q.whyWrong), explain: s(q.explain), para: s(q.para) })).filter((q) => q.q),
     topic: { model: s(o.topic?.model), wrong: w3(o.topic?.wrong) },
     summary: { points: arr(o.summary?.points, 5).map(s), model: s(o.summary?.model) },
     important: { hint: s(o.important?.hint), model: s(o.important?.model) },
@@ -150,20 +155,22 @@ function teacherView() {
   <div class="kinds">${KINDS.map((k) => `<button type="button" class="${k.id === K.id ? "on" : ""}" data-kind="${k.id}">${k.icon} ${esc(k.name)}${k.ready ? "" : ' <small>준비 중</small>'}</button>`).join("")}</div>
   ${K.ready ? "" : `<div class="card note"><h3>${K.icon} ${esc(K.name)}</h3><p>이 종류는 학습 구성을 선생님과 정한 뒤에 열려요. 지금은 '어린이 뉴스'로 만들 수 있어요.</p></div>`}
   <div ${K.ready ? "" : "hidden"}>
-  <p class="muted">기사를 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
+  <p class="muted">${K.id === "textbook" ? "글을" : "기사를"} 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
   <div class="card">
     ${K.id === "debate" ? `<label for="dtopic">토론 주제 (논제)</label><input id="dtopic" value="${esc(form.dtopic)}" placeholder="예: 초등학생도 휴대전화를 학교에 가져와야 한다">` : ""}
-    <div class="srcrow"><label for="art" style="margin:0">${K.id === "words" ? "낱말 목록 (한 줄에 하나)" : K.id === "debate" ? "지문 (선택: 기사나 읽을 글)" : "기사 본문"}</label>
+    <div class="srcrow"><label for="art" style="margin:0">${K.id === "words" ? "낱말 목록 (한 줄에 하나)" : K.id === "debate" ? "지문 (선택: 기사나 읽을 글)" : K.id === "textbook" ? "지문 (교과서·어린이 책의 한 부분)" : "기사 본문"}</label>
       <span class="filebtn"><button type="button" class="small ghost" id="ocrBtn">${K.id === "words" ? "📷 교재 사진에서 낱말 뽑기" : "📄 PDF·사진에서 글 가져오기"}</button><input type="file" id="ocrFile" accept="application/pdf,image/*" multiple hidden></span></div>
     <p class="muted" id="ocrMsg" style="margin:4px 0 6px">${K.id === "debate" ? "붙여 넣은 지문이 있으면 학년에 맞게 다듬어 쓰고, 비워 두면 AI가 찬반 양쪽이 공정하게 담긴 배경글을 새로 써요." : K.id === "words" ? "단어 교재 쪽을 찍어 올리면 AI가 익힐 낱말만 뽑아 아래에 적어 줘요. 뜻풀이·예문은 옮기지 않고, 뜻과 보기는 AI가 새로 만들어요. 직접 적어도 돼요." : "글을 붙여 넣거나, 책·신문을 스캔한 PDF나 사진을 올리면 AI가 글로 바꿔 아래 칸에 넣어 줘요."}</p>
-    <textarea id="art" style="min-height:${K.id === "words" ? 180 : 220}px" placeholder="${K.id === "words" ? "예:\n관찰 (觀察)\n신호\n보금자리" : "어린이 신문 기사 본문을 붙여 넣어 주세요."}">${esc(K.id === "words" ? form.words : K.id === "debate" ? form.darticle : form.article)}</textarea>
+    <textarea id="art" style="min-height:${K.id === "words" ? 180 : 220}px" placeholder="${K.id === "words" ? "예:\n관찰 (觀察)\n신호\n보금자리" : K.id === "textbook" ? "교과서나 어린이 책에서 읽힐 부분을 붙여 넣어 주세요. (이야기 글, 설명하는 글, 주장하는 글 모두 돼요)" : "어린이 신문 기사 본문을 붙여 넣어 주세요."}">${esc(K.id === "words" ? form.words : K.id === "debate" ? form.darticle : form.article)}</textarea>
     <div class="grid2">
-      <div><label for="src">${K.id === "words" ? "교재 (책 이름, 쪽)" : "출처 (신문 이름, 날짜)"}</label><input id="src" value="${esc(K.id === "words" ? form.wsrc : K.id === "debate" ? form.dsrc : form.source)}" placeholder="${K.id === "words" ? "예: 문해력 고수의 단어 2권 12~13쪽" : "예: 어린이신문 2026.12.3"}"></div>
+      <div><label for="src">${K.id === "words" ? "교재 (책 이름, 쪽)" : K.id === "textbook" ? "출처 (책 이름, 쪽)" : "출처 (신문 이름, 날짜)"}</label><input id="src" value="${esc(K.id === "words" ? form.wsrc : K.id === "debate" ? form.dsrc : form.source)}" placeholder="${K.id === "words" ? "예: 문해력 고수의 단어 2권 12~13쪽" : K.id === "textbook" ? "예: 국어 3-2 가, 56~58쪽" : "예: 어린이신문 2026.12.3"}"></div>
       <div><label for="gr">학년</label><select id="gr">${["1~2", "3~4", "5~6"].map((g) => `<option ${g === form.grade ? "selected" : ""}>${g}</option>`).join("")}</select></div>
     </div>
     ${K.id === "words" ? `<div class="grid2"><div><label for="wn">문제 수</label><select id="wn"><option value="all" ${form.wn === "all" ? "selected" : ""}>목록 전체</option>${[3, 5, 7, 10, 15, 20].map((n) => `<option value="${n}" ${String(form.wn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
       <div><p class="muted" id="wnInfo" style="margin:30px 0 0"></p></div></div>` : ""}
-    <label class="chk" ${K.id !== "news" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 300~500자 · 3~4학년 600~900자 · 5~6학년 900~1500자, 사실은 그대로)</span></label>
+    ${K.id === "textbook" ? `<div class="grid2"><div><label for="qn">내용 문제 수</label><select id="qn"><option value="">학년 기본 (${({ "1~2": 4, "3~4": 6, "5~6": 8 })[form.grade] || 6}문제)</option>${[3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${String(form.qn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
+      <div><p class="muted" style="margin:30px 0 0">어휘·사실·구조·추론·적용 5영역을 학년 비율대로 섞어 내요.</p></div></div>` : ""}
+    <label class="chk" ${K.id !== "news" && K.id !== "textbook" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 250~450자 · 3~4학년 500~800자 · 5~6학년 900~1400자, 사실은 그대로)</span></label>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
     <p class="muted">${K.id === "words" ? "보통 10~30초 걸려요." : "보통 30초~1분 걸려요."}</p>
@@ -178,10 +185,11 @@ function teacherView() {
     <button class="del" data-rm="${esc(s.id)}">삭제</button></div>`).join("") : '<p class="muted" style="margin:0">아직 저장한 세트가 없어요. 위에서 첫 세트를 만들어 보세요.</p>'}</div>`;
   bindTabs();
   const wInfo = () => { const e = $("#wnInfo"); if (!e) return; const n = $("#art").value.split("\n").map((x) => x.trim()).filter(Boolean).length; const k = form.wn === "all" ? n : Math.min(n, +form.wn); e.textContent = n ? `목록 ${n}개 중 ${k}개를 ${k < n ? "무작위로 골라" : "모두"} 내요.` : "" };
-  const sync = () => { if (K.id === "words") { form.words = $("#art").value; form.wsrc = $("#src").value; form.wn = $("#wn").value; wInfo() } else if (K.id === "debate") { form.dtopic = $("#dtopic").value; form.darticle = $("#art").value; form.dsrc = $("#src").value } else { form.article = $("#art").value; form.source = $("#src").value } form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
+  const sync = () => { if (K.id === "words") { form.words = $("#art").value; form.wsrc = $("#src").value; form.wn = $("#wn").value; wInfo() } else if (K.id === "debate") { form.dtopic = $("#dtopic").value; form.darticle = $("#art").value; form.dsrc = $("#src").value } else { form.article = $("#art").value; form.source = $("#src").value; if ($("#qn")) form.qn = $("#qn").value } form.grade = $("#gr").value; form.adapt = $("#adapt").checked; LS.set("mhd-form", form) };
   ["#art", "#src", "#gr", "#adapt"].forEach((s) => $(s).addEventListener("input", sync)); $("#adapt").addEventListener("change", sync);
   if ($("#wn")) { $("#wn").addEventListener("change", sync); wInfo() }
   if ($("#dtopic")) $("#dtopic").addEventListener("input", sync);
+  if ($("#qn")) $("#qn").addEventListener("change", sync);
   app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { form.kind = b.dataset.kind; LS.set("mhd-form", form); errMsg = ""; teacherView() }));
   $("#ocrBtn").onclick = () => $("#ocrFile").click();
   $("#ocrFile").onchange = async (e) => {
@@ -250,11 +258,11 @@ function teacherView() {
       } catch (e) { errMsg = e.message }
       clearInterval(tk); busy = false; teacherView(); scrollTo(0, 0); return;
     }
-    if (form.article.trim().length < 80) { errMsg = "기사 본문을 80자 이상 붙여 넣어 주세요."; return teacherView() }
+    if (form.article.trim().length < 80) { errMsg = (form.kind === "textbook" ? "지문을" : "기사 본문을") + " 80자 이상 붙여 넣어 주세요."; return teacherView() }
     busy = true; teacherView();
     const t0 = Date.now(), tk = setInterval(() => { const e = $("#sec"); if (e) e.textContent = Math.round((Date.now() - t0) / 1000) }, 1000);
     try {
-      const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade, adapt: !!form.adapt }));
+      const n = normalize(await api("/api/generate", "POST", { article: form.article, grade: form.grade, adapt: !!form.adapt, kind: form.kind === "textbook" ? "textbook" : "news", qn: form.kind === "textbook" ? +form.qn || 0 : 0 }));
       if (!n.vocab.length || !n.quiz.length) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
       const adapted = n.passage && n.passage.length >= 80;
       draft = { id: crypto.randomUUID(), article: adapted ? n.passage : form.article.trim(), original: adapted ? form.article.trim() : "", source: form.source.trim(), grade: form.grade, published: true, ...n, kind: form.kind || "news", assigned: today(), due: "", isNew: true };
@@ -312,9 +320,9 @@ function editorView() {
     <div class="grid2"><div>${field(`vocab.${i}.word`, v.word, "낱말")}</div><div>${field(`vocab.${i}.hanja`, v.hanja, "한자")}</div></div>
     ${field(`vocab.${i}.meaning`, v.meaning, "뜻 (정답)")}${field(`vocab.${i}.example`, v.example, "예문")}${isW(d) ? field(`vocab.${i}.hint`, v.hint || "", "말하기 도움말") : ""}
     <div class="grid2">${v.wrong.map((w, j) => `<div>${field(`vocab.${i}.wrong.${j}`, w, "틀린 뜻 " + (j + 1))}</div>`).join("")}</div></div>`).join("")}</div>`}
-  ${!isN(d) ? "" : `<div class="card"><h3>2. 내용 확인 (${d.quiz.length}문제)</h3>${d.quiz.map((q, i) => `<div class="item"><div class="hd"><b>문제 ${i + 1}</b><button class="del" data-del="quiz.${i}">빼기</button></div>
+  ${!isN(d) ? "" : `<div class="card"><h3>2. 내용 확인 (${d.quiz.length}문제)</h3>${d.quiz.map((q, i) => `<div class="item"><div class="hd"><b>문제 ${i + 1}${q.type ? ` <span class="tag">${AREAS[q.type[0]]} · ${TYPE_NAMES[q.type]}</span>` : ""}${q.para ? ` <span class="muted" style="font-weight:400">근거 ${esc(q.para)}</span>` : ""}</b><button class="del" data-del="quiz.${i}">빼기</button></div>
     ${field(`quiz.${i}.q`, q.q, "질문")}${field(`quiz.${i}.answer`, q.answer, "정답")}
-    <div class="grid2">${q.wrong.map((w, j) => `<div>${field(`quiz.${i}.wrong.${j}`, w, "오답 " + (j + 1))}</div>`).join("")}</div>${field(`quiz.${i}.explain`, q.explain, "해설")}</div>`).join("")}</div>
+    <div class="grid2">${q.wrong.map((w, j) => `<div>${field(`quiz.${i}.wrong.${j}`, w, "오답 " + (j + 1))}${q.whyWrong?.[j] != null ? field(`quiz.${i}.whyWrong.${j}`, q.whyWrong[j], "왜 틀렸나") : ""}</div>`).join("")}</div>${field(`quiz.${i}.explain`, q.explain, "해설")}</div>`).join("")}</div>
   <div class="card"><h3>3. 주제</h3>${field("topic.model", d.topic.model, "주제 (정답)", 1)}<div class="grid2">${d.topic.wrong.map((w, j) => `<div>${field(`topic.wrong.${j}`, w, "틀린 주제 " + (j + 1))}</div>`).join("")}</div></div>
   <div class="card"><h3>4. 요약</h3>${d.summary.points.map((p, i) => field(`summary.points.${i}`, p, "핵심 내용 " + (i + 1))).join("")}${field("summary.model", d.summary.model, "모범 요약", 1)}</div>
   <div class="card"><h3>5. 중요한 점</h3>${field("important.hint", d.important.hint, "안내 질문")}${field("important.model", d.important.model, "예시 답", 1)}</div>
@@ -460,12 +468,14 @@ async function resultsView(id) {
   const who = forSet(set), nSub = who.filter((s) => evBy[s.id]).length;
   app.innerHTML = `<div class="btns" style="margin:0 0 12px"><button class="small ghost" id="bk">← 세트 목록</button></div>
   <h1>${esc(set.title)}</h1><p class="muted">받은 학생: ${esc(whoLabel(set))} · 제출 ${nSub}/${who.length}명. 이름을 누르면 쓴 글과 AI 평가가 보여요. AI 평가는 참고용이니 코멘트를 고쳐 남겨 주세요.</p>
+  ${isN(set) && rows?.length ? (() => { const tot = {}; rows.forEach((r) => { const sc = areaScore(set, r.state || {}); for (const a in sc) { const t = (tot[a] ||= [0, 0]); t[0] += sc[a][0]; t[1] += sc[a][1] } }); const l = areaLine(tot); return l ? `<div class="card"><h3>영역별 정답 (푼 학생 전체)</h3><p class="areas">${l}</p>${set.quiz.some((q) => q.type) ? `<p class="muted" style="margin:6px 0 0">${set.quiz.map((q, i) => { if (!q.type) return ""; let o = 0, n = 0; rows.forEach((r) => { const p = r.state?.q?.[i]; if (p == null) return; n++; if (shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i)[p] === q.answer) o++ }); return n ? `${i + 1}번 ${TYPE_NAMES[q.type]} ${o}/${n}` : "" }).filter(Boolean).join(" · ")}</p>` : ""}</div>` : "" })() : ""}
   ${who.length ? `<div class="card">${who.map((s) => { const r = bySid[s.id], ev = evBy[s.id]; const st = r?.state || {}, it = ev?.result?.items || {};
     return `<details class="res"><summary><b>${esc(s.name)}</b><span>${ev ? `<span class="tag ok">제출 ${when(ev.submitted_at)}</span> ${isW(set) ? "문장" : isD(set) ? `토론${ev.result?.badge ? " " + esc(ev.result.badge) : ""}` : "글"} ${ev.total}/${ev.result?.max || 12} · ` : r ? '<span class="tag">푸는 중</span> ' : ""}${r ? `${Math.min(r.done_n, nSteps(set))}/${nSteps(set)}단계 · ${isW(set) ? `뜻 ${r.v_ok}/${nv}` : isD(set) ? (SIDES[st.side] ? SIDES[st.side] + " 입장" : "입장 안 고름") : `낱말 ${r.v_ok}/${nv} · 내용 ${r.q_ok}/${nq}`}` : '<span class="muted">아직 안 했어요</span>'}</span></summary>
     ${r && isW(set) ? set.vocab.map((v, i) => { const w = ev?.result?.words?.[i]; return `<div class="evrow"><p><b>${esc(v.word)}</b>${w ? ` <span class="sc s${w.score}">${w.score}/3</span>` : ""}${st.voice?.["s" + i] ? ' <span class="tag">🎤 말로</span>' : ""}<br>${ans(st.sent?.[i])}</p>${w?.comment ? `<p class="evc">AI: ${esc(w.comment)}</p>` : ""}</div>` }).join("") : ""}
     ${r && isD(set) ? `<div class="evrow"><p><b>주장</b> ${ans(st.claim)}<br><b>이유·근거</b> ${ans([st.r1, st.e1].filter(Boolean).join(" / "))} · ${ans([st.r2, st.e2].filter(Boolean).join(" / "))}<br><b>예상 반론 → 받아치기</b> ${ans(st.opp)} → ${ans(st.reb)}</p></div>
       ${(st.chat || []).length ? `<div class="chat small">${st.chat.map((m) => `<div class="bub ${m.who}"><span class="who">${m.who === "ai" ? "🤖 반박이" : "🙋 " + esc(s.name)}${m.v ? " 🎤" : ""}</span>${esc(m.text)}</div>`).join("")}</div>` : ""}
       ${DEBATE_RUBRIC.map((rb) => it[rb.key] ? `<div class="evrow"><p><b>${rb.name}</b> <span class="sc s${it[rb.key].score}">${it[rb.key].score}/3</span></p>${it[rb.key].comment ? `<p class="evc">AI: ${esc(it[rb.key].comment)}</p>` : ""}</div>` : "").join("")}` : ""}
+    ${r && isN(set) && areaLine(areaScore(set, st)) ? `<p class="areas"><b>영역별</b> ${areaLine(areaScore(set, st))}</p>` : ""}
     ${r && isN(set) ? RUB.map(([k, n, f]) => `<div class="evrow"><p><b>${n}</b>${it[k] ? ` <span class="sc s${it[k].score}">${it[k].score}/3</span>` : ""}<br>${ans(st[f])}</p>${it[k]?.comment ? `<p class="evc">AI: ${esc(it[k].comment)}</p>` : ""}</div>`).join("") : ""}
     ${ev ? `<p class="model"><b>학생에게 보인 말</b><br>👍 ${esc(ev.result?.praise)}<br>👉 ${esc(ev.result?.next)}</p>
       <label for="tn-${esc(s.id)}">선생님 코멘트 (학생에게도 보여요)</label><textarea id="tn-${esc(s.id)}" data-tn="${esc(s.id)}" style="min-height:80px">${esc(ev.teacher_note)}</textarea>
@@ -482,6 +492,15 @@ async function resultsView(id) {
     m.textContent = error ? "저장하지 못했어요." : "저장했어요."; b.disabled = false;
   }));
 }
+
+// 영역별 맞힘: 낱말 단계는 V(어휘), 내용 문제는 유형 코드의 첫 글자. 유형이 없는 예전 문제는 F로 본다.
+function areaScore(set, st) {
+  const out = {}; const add = (a, ok) => { const x = (out[a] ||= [0, 0]); x[1]++; if (ok) x[0]++ };
+  set.vocab.forEach((v, i) => { if (st.v?.[i] == null) return; add("V", shuffle([v.meaning, ...v.wrong.filter(Boolean)], set.id + "v" + i)[st.v[i]] === v.meaning) });
+  set.quiz.forEach((q, i) => { if (st.q?.[i] == null) return; add(q.type?.[0] || "F", shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i)[st.q[i]] === q.answer) });
+  return out;
+}
+const areaLine = (sc) => Object.keys(AREAS).filter((a) => sc[a]).map((a) => { const [o, n] = sc[a], p = Math.round((o / n) * 100); return `<span class="area ${p >= 80 ? "hi" : p >= 50 ? "mid" : "lo"}">${AREAS[a]} ${o}/${n}</span>` }).join(" ");
 
 /* ---------- 학생 ---------- */
 function studentNav() {
@@ -518,10 +537,13 @@ async function studentHome() {
   app.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => (location.hash = "s-" + b.dataset.s)));
 }
 const STEPS = ["기사 읽기", "낱말", "내용 확인", "주제", "요약", "중요한 점", "배운 점", "끝"];
+const BSTEPS = ["글 읽기", ...STEPS.slice(1)];
+// 책 지문 세트는 화면 문구의 '기사'를 '글'로(조사까지 맞춤). 지문 본문에는 쓰지 않는다.
+const toGeul = (h) => h.replace(/기사는/g, "글은").replace(/기사를/g, "글을").replace(/기사가/g, "글이").replace(/기사와/g, "글과").replace(/기사/g, "글");
 async function studentView(set, preview) {
   const live = !preview && me.role === "student";
   const blank = { step: 0, v: {}, q: {}, topicW: "", topicC: null, sum: "", sumChk: {}, imp: "", impShown: false, learn: "", sent: {}, side: "", first: "", claim: "", r1: "", e1: "", r2: "", e2: "", opp: "", reb: "", speech: "", chat: [], msg: "", done: {} };
-  const W = isW(set), D = isD(set), STP = W ? WSTEPS : D ? DSTEPS : STEPS, LAST = STP.length - 1, SUB = LAST - 1;
+  const W = isW(set), D = isD(set), STP = W ? WSTEPS : D ? DSTEPS : isB(set) ? BSTEPS : STEPS, LAST = STP.length - 1, SUB = LAST - 1;
   let aiBusy = false, aiErr = "", qBusy = false, qErr = "";
   const key = "mhd-ans-" + me.id + "-" + set.id;
   let st = preview ? null : LS.get(key, null);
@@ -556,10 +578,10 @@ async function studentView(set, preview) {
 
   const marked = () => { let h = esc(set.article); const ws = set.vocab.map((v) => v.word).filter(Boolean).sort((a, b) => b.length - a.length);
     for (const w of ws) { const e = esc(w); h = h.split(e).join("\u0000" + e + "\u0001") } return h.replace(/\u0000/g, "<mark>").replace(/\u0001/g, "</mark>") };
-  const mcq = (id, opts, answer, picked, explain) => opts.map((o, i) => {
+  const mcq = (id, opts, answer, picked, explain, why) => opts.map((o, i) => {
     let cls = "choice"; if (picked != null) { if (o === answer) cls += " ok"; else if (i === picked) cls += " no" }
     return `<button class="${cls}" data-c="${id}" data-i="${i}" ${picked != null ? "disabled" : ""}>${esc(o)}</button>` }).join("") +
-    (picked != null ? `<div class="fb ${opts[picked] === answer ? "ok" : "no"}">${opts[picked] === answer ? "맞았어요!" : "아쉬워요. 초록색이 정답이에요."}${explain ? " " + esc(explain) : ""}</div>` : "");
+    (picked != null ? `<div class="fb ${opts[picked] === answer ? "ok" : "no"}">${opts[picked] === answer ? "맞았어요!" : `아쉬워요. 초록색이 정답이에요.${why?.[opts[picked]] ? `<br>❓ 내가 고른 답: ${esc(why[opts[picked]])}` : ""}<br>`}${explain ? " " + esc(explain) : ""}</div>` : "");
   /* 🎤 말로 답하기: 브라우저 내장 음성 인식(무료, 녹음 파일은 저장하지 않고 글자만 남김) */
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const MIC = isD(set) ? { dfirst: "first", dclaim: "claim", dr1: "r1", de1: "e1", dr2: "r2", de2: "e2", dopp: "opp", dreb: "reb", dsp: "speech", dmsg: "msg" } : { tw: "topicW", sm: "sum", im: "imp", le: "learn" };
@@ -689,7 +711,8 @@ async function studentView(set, preview) {
       return `<div class="card"><span class="word">${esc(v.word)}</span>${v.hanja ? `<span class="hanja">${esc(v.hanja)}</span>` : ""}<p style="margin:6px 0 2px">이 낱말의 뜻으로 알맞은 것은?</p>${mcq("v" + i, opts, v.meaning, st.v[i])}
       ${st.v[i] != null && v.example ? `<p class="model">예문: ${esc(v.example)}</p>` : ""}</div>` }).join("");
     if (!W && !D && s === 2) body = `<h2>내용 확인하기</h2>` + set.quiz.map((q, i) => { const opts = shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i);
-      return `<div class="card"><h3>${i + 1}. ${esc(q.q)}</h3>${mcq("q" + i, opts, q.answer, st.q[i], q.explain)}</div>` }).join("");
+      const why = Object.fromEntries(q.wrong.map((w, j) => [w, q.whyWrong?.[j] || ""]));
+      return `<div class="card">${q.type ? `<span class="qtype">${esc(TYPE_NAMES[q.type])}</span>` : ""}<h3>${i + 1}. ${esc(q.q)}</h3>${mcq("q" + i, opts, q.answer, st.q[i], q.explain + (st.q[i] != null && q.para && q.para !== "전체" ? ` (근거: ${q.para})` : ""), why)}</div>` }).join("");
     if (!W && !D && s === 3) { const opts = shuffle([set.topic.model, ...set.topic.wrong.filter(Boolean)], set.id + "t");
       body = `<h2>주제 찾기</h2><div class="card"><h3>① 이 기사는 무엇에 대한 글인가요? 내 말로 한 문장으로 써 보세요.</h3><textarea id="tw" placeholder="이 기사는 …에 대한 글이다.">${esc(st.topicW)}</textarea></div>
       <div class="card"><h3>② 기사의 주제로 가장 알맞은 것을 골라 보세요.</h3>${st.topicW.trim().length < 5 ? '<p class="muted">먼저 ①을 써야 고를 수 있어요.</p>' : mcq("t", opts, set.topic.model, st.topicC)}
@@ -714,12 +737,13 @@ async function studentView(set, preview) {
       `<h2${showCards ? ' style="margin-top:28px"' : ""}>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
       <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>중요한 점</b><br>${esc(st.imp) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>배운 점</b><br>${esc(st.learn) || '<span class="muted">아직 안 썼어요</span>'}</p></div>
       ${live ? "" : '<p class="note">미리 보기라 저장·제출되지 않아요.</p>'}<div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
+    if (isB(set) && s !== 0) body = toGeul(body);
     app.innerHTML = `${preview === true ? '<p class="note">미리 보기예요. 아직 저장하지 않았어요.</p>' : preview ? '<p class="note">선생님 미리 보기예요. 학생 결과에는 들어가지 않아요.</p>' : ""}
       <p class="err" id="saveNote" ${saveErr ? "" : "hidden"}>인터넷 연결이 불안해 아직 저장하지 못했어요. 이 기기에는 남아 있어요.</p>
       <div class="bar"><i style="width:${Math.round((doneN / (SUB + 1)) * 100)}%"></i></div>
       <nav class="steps">${STP.map((n, i) => `<button class="${i === s ? "on" : ""} ${st.done[i] ? "done" : ""}" data-go="${i}">${i < LAST ? i + 1 + ". " : ""}${n}</button>`).join("")}</nav>
       ${body}
-      ${(!W && !D && s >= 1 && s <= 6) || (D && s >= 1 && s <= 5) ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">📰 지문 보기</button>
+      ${(!W && !D && s >= 1 && s <= 6) || (D && s >= 1 && s <= 5) ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">${isB(set) ? "📘" : "📰"} 지문 보기</button>
       <dialog class="peek" id="peek" aria-label="기사 다시 보기"><div class="peekhd"><b>${esc(set.title)}</b><button class="small ghost" id="peekX">닫기</button></div><div class="clip">${D ? esc(set.article).replace(/\n/g, "<br>") : marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div></dialog>` : ""}
       <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < LAST ? `<button id="nextS">${s === SUB ? "제출하기" : "다음"}</button>` : ""}</div>`;
     if ($("#peekBtn")) { const d = $("#peek"); $("#peekBtn").onclick = () => d.showModal(); $("#peekX").onclick = () => d.close(); d.onclick = (e) => { if (e.target === d) d.close() } }
