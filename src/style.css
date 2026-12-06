@@ -212,3 +212,8 @@ textarea.psg{min-height:260px;line-height:1.7}
 .model-ans.pro{border-left:5px solid var(--blue)}
 .model-ans.con{border-left:5px solid #e0632b}
 .model-ans p{margin:10px 0 0;line-height:1.7}
+
+/* 로그인 유지 */
+.authcard label.keep{display:flex;align-items:center;gap:8px;margin:14px 0 4px;font-weight:600;cursor:pointer}
+.authcard label.keep input{width:20px;height:20px;margin:0;accent-color:var(--blue)}
+.authcard label.keep .muted{font-weight:400;font-size:13px}

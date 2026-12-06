@@ -6,7 +6,12 @@ const POINTS_ON = false; // 포인트 기능 보류(2026-12-06 코모). true로 
 import { RUBRIC } from "../api/_rubric.js";
 import { DEBATE_RUBRIC, SIDES, AI_TURNS } from "../api/_debate.js";
 
-const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY);
+// 로그인 유지(2026-12-06 코모 요청): 켜면 localStorage(브라우저를 닫아도 유지), 끄면 sessionStorage(창을 닫으면 로그아웃).
+const KEEP = "md-keep";
+const keepOn = () => { try { return localStorage.getItem(KEEP) !== "0" } catch { return true } };
+const store = () => (keepOn() ? localStorage : sessionStorage);
+const authStorage = { getItem: (k) => store().getItem(k), setItem: (k, v) => store().setItem(k, v), removeItem: (k) => { localStorage.removeItem(k); sessionStorage.removeItem(k) } };
+const sb = createClient(import.meta.env.VITE_SUPABASE_URL, import.meta.env.VITE_SUPABASE_ANON_KEY, { auth: { storage: authStorage } });
 const STU_DOMAIN = import.meta.env.VITE_STUDENT_EMAIL_DOMAIN || "students.example.com";
 
 const $ = (s) => document.querySelector(s);
@@ -108,6 +113,7 @@ function loginView(msg = "") {
       : `<label for="li">이메일</label><input id="li" type="email" autocomplete="username">
          <label for="lp">비밀번호</label><input id="lp" type="password" autocomplete="current-password">`}
     ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
+    <label class="keep"><input type="checkbox" id="lk" ${keepOn() ? "checked" : ""}> 로그인 유지 <span class="muted">(내 기기에서만 켜 주세요)</span></label>
     <div class="btns"><button id="lb">들어가기</button></div>
   </form>
   </section>`;
@@ -117,6 +123,7 @@ function loginView(msg = "") {
     const id = $("#li").value.trim(), pw = $("#lp").value;
     if (!id || !pw) return loginView("아이디와 비밀번호를 넣어 주세요.");
     $("#lb").disabled = true; $("#lb").textContent = "들어가는 중…";
+    try { localStorage.setItem(KEEP, $("#lk").checked ? "1" : "0") } catch {}
     const email = loginTab === "student" ? `${id.toLowerCase()}@${STU_DOMAIN}` : id;
     const { error } = await sb.auth.signInWithPassword({ email, password: loginTab === "student" ? pinToPassword(pw) : pw });
     if (error) return loginView(loginTab === "student" ? "아이디나 비밀번호가 달라요. 다시 해 볼까요?" : "로그인하지 못했어요: " + error.message);
