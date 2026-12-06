@@ -236,3 +236,36 @@ textarea.psg{min-height:260px;line-height:1.7}
 .printonly{display:none}
 @media (max-width:480px){.kpis{grid-template-columns:repeat(2,1fr)}.rbar{grid-template-columns:72px 1fr 78px}}
 @media print{header,.tabs,.noprint,#newver{display:none!important}.printonly{display:block}body{background:#fff}.card{break-inside:avoid;box-shadow:none;border:1px solid #ddd}#rnote,label[for=rnote]{display:none}}
+
+/* ===== 디자인 v2 (2026-12-06): 이음과지음 CI(이음블루 #0b2db2·지음옐로우 #ffbe00·Pretendard) + 풀이닥터 로그인과 같은 구성 ===== */
+:root{--bg:#f4f6fb;--line:#e4e8f2;--sub:#5a6378;--shadow:0 18px 48px -18px rgba(11,45,178,.28)}
+body{background:var(--bg)}
+.top{background:var(--blue);color:#fff;border-bottom:0;box-shadow:0 2px 14px rgba(11,45,178,.25);position:sticky;top:0;z-index:20}
+.top .brand img.eumh{height:24px;filter:brightness(0) invert(1)}
+.top .brand img.mdh{height:24px;width:auto;display:block}
+.top .brand i{background:rgba(255,255,255,.35)}
+.top a,.top .who{color:#fff}
+.top button.ghost{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+.top button.ghost:hover:not(:disabled){background:rgba(255,255,255,.12)}
+.card{border-radius:18px;border-color:var(--line);box-shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px -16px rgba(11,45,178,.18)}
+h1{letter-spacing:-.03em}
+h2{color:#16204a}
+button{border-radius:12px}
+.btns>button:not(.ghost):not(.small):not(.del),#lb,.peekbtn{box-shadow:0 8px 18px -10px rgba(11,45,178,.6)}
+input,textarea,select{background:#f8f9fc;border-color:var(--line)}
+.tabs{border-bottom-color:var(--line)}
+.tabs button.on{border-bottom-color:var(--yellow);color:var(--blue)}
+.note{border:1px solid rgba(11,45,178,.12)}
+/* 로그인: 이음블루 바탕 + 은은한 무늬 + 흰 카드(풀이닥터 로그인과 같은 구성) */
+body.auth{background:radial-gradient(120% 80% at 50% 0%,#1f44d6 0%,#0b2db2 45%,#081f86 100%) fixed;min-height:100vh}
+body.auth::before{content:"";position:fixed;inset:0;background:url(/brand/pattern-blue.svg) center/760px auto;pointer-events:none}
+body.auth .wrap{position:relative}
+.authwrap{width:min(420px,100%);display:flex;flex-direction:column;align-items:center;gap:18px}
+.authwrap .eumw{width:150px;height:auto;filter:brightness(0) invert(1);opacity:.95}
+.authcard{width:100%;border:0;border-radius:22px;box-shadow:0 30px 70px -20px rgba(3,12,60,.55);padding:34px 30px 26px}
+.authcard .logo{margin:0;display:block;text-align:center}.authcard .logo img{width:auto;height:44px;display:inline-block}
+.authcard .sub{margin:10px 0 22px;font-size:13.5px;letter-spacing:.01em}
+.authcard .hello{color:var(--blue)}
+.authcard .eum{display:none}
+.authfoot{color:rgba(255,255,255,.7);font-size:12px;margin:0;text-align:center}
+@media(max-width:480px){.top .brand img.eumh{height:20px}.top .brand img.mdh{height:20px}.authcard{padding:28px 20px 22px}.authcard .logo img{height:38px}}

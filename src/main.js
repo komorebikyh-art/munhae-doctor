@@ -105,10 +105,9 @@ let loginTab = "student";
 function loginView(msg = "") {
   topNav.innerHTML = "";
   document.body.classList.add("auth");
-  app.innerHTML = `<section class="authcard">
-  <img class="eum" src="/brand/eum-logo.png" alt="이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다">
-  <div class="logo"><img src="/brand/logo-mark.svg" alt="">문해력닥터</div>
-  <p class="sub">COGITO 신문 읽기 복습</p>
+  app.innerHTML = `<div class="authwrap"><img class="eumw" src="/brand/eum-logo.png" alt="이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다"><section class="authcard">
+  <h1 class="logo"><img src="/brand/munhae-wordmark.svg" alt="문해력닥터"></h1>
+  <p class="sub">COGITO 문해력 · 선생님·학생 로그인</p>
   <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${loginTab === "student"}" class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button type="button" role="tab" aria-selected="${loginTab === "teacher"}" class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></div>
   <p class="hello">${loginTab === "student" ? "복습하러 왔어요!" : "선생님 로그인"}</p>
   <form id="lf" autocomplete="on">
@@ -121,7 +120,7 @@ function loginView(msg = "") {
     <label class="keep"><input type="checkbox" id="lk" ${keepOn() ? "checked" : ""}> 로그인 유지 <span class="muted">(내 기기에서만 켜 주세요)</span></label>
     <div class="btns"><button id="lb">들어가기</button></div>
   </form>
-  </section>`;
+  </section><p class="authfoot">© 이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다</p></div>`;
   app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
   $("#lf").onsubmit = async (e) => {
     e.preventDefault();
