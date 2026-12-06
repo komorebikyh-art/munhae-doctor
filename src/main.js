@@ -24,7 +24,7 @@ const goHome = () => { if (location.hash) history.replaceState(null, "", locatio
 
 let me = null;            // {id, role, name, login_id}
 let sets = [], students = [];
-let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
+let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null, reportFor = null, reportDays = 0;
 
 /* ---------- 데이터 ---------- */
 const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind", "motion", "passage", "terms", "proHelp", "conHelp", "facts", "models"];
@@ -135,7 +135,7 @@ function loginView(msg = "") {
     await boot();
   };
 }
-async function logout() { await sb.auth.signOut({ scope: "local" }); me = null; sets = []; students = []; draft = null; resultsFor = null; goHomeSilently(); loginView() }
+async function logout() { await sb.auth.signOut({ scope: "local" }); me = null; sets = []; students = []; draft = null; resultsFor = null; reportFor = null; goHomeSilently(); loginView() }
 function goHomeSilently() { if (location.hash) history.replaceState(null, "", location.pathname + location.search) }
 
 /* ---------- 선생님 ---------- */
@@ -147,6 +147,7 @@ function teacherView() {
   teacherNav();
   if (draft) return editorView();
   if (resultsFor) return resultsView(resultsFor);
+  if (reportFor) return reportView(reportFor);
   if (tTab === "students") return studentsAdmin();
   if (tTab === "points" && POINTS_ON) return pointsAdmin();
   const K = kindOf(form);
@@ -436,7 +437,7 @@ function studentsAdmin() {
     <div class="btns"><button id="addS">추가하기</button></div>
     <p class="muted">출결번호가 바뀌면 아래 목록에서 '비밀번호 바꾸기'로 새 번호를 넣어 주세요.</p></div>
   <div class="card">${students.length ? `<table><thead><tr><th>이름</th><th>아이디</th><th></th></tr></thead><tbody>${students.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.login_id)}</td>
-    <td style="text-align:right;white-space:nowrap"><button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">아직 학생이 없어요.</p>'}</div>`;
+    <td style="text-align:right;white-space:nowrap"><button class="small" data-rep="${esc(s.id)}">📊 리포트</button> <button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">아직 학생이 없어요.</p>'}</div>`;
   bindTabs();
   $("#addS").onclick = async () => {
     const b = $("#addS"); b.disabled = true; errMsg = "";
@@ -444,6 +445,7 @@ function studentsAdmin() {
     catch (e) { errMsg = e.message }
     studentsAdmin(); $("#sn").focus();
   };
+  app.querySelectorAll("[data-rep]").forEach((b) => (b.onclick = () => { reportFor = b.dataset.rep; teacherView(); scrollTo(0, 0) }));
   app.querySelectorAll("[data-pw]").forEach((b) => (b.onclick = () => {
     const box = document.createElement("span"); box.className = "pwbox";
     box.innerHTML = `<input inputmode="numeric" maxlength="4" placeholder="새 출결번호" aria-label="새 출결번호"><button class="small">저장</button>`;
@@ -508,6 +510,83 @@ function areaScore(set, st) {
   return out;
 }
 const areaLine = (sc) => Object.keys(AREAS).filter((a) => sc[a]).map((a) => { const [o, n] = sc[a], p = Math.round((o / n) * 100); return `<span class="area ${p >= 80 ? "hi" : p >= 50 ? "mid" : "lo"}">${AREAS[a]} ${o}/${n}</span>` }).join(" ");
+
+/* ---------- 학생별 학습 리포트(2026-12-06) ---------- */
+const HABITS = {
+  notin: ["글에 없는 내용을 고름", "알고 있는 상식으로 답하는 습관이 보여요. 답을 고르기 전에 '지문 어디에 그렇게 쓰여 있지?' 하고 근거 문장을 찾아 밑줄 긋는 연습을 해요."],
+  word: ["낱말만 같은 보기에 속음", "지문에 나온 낱말이 보이면 바로 고르는 편이에요. 보기 문장 전체의 뜻이 지문과 같은지 끝까지 확인해요."],
+  opposite: ["반대로 읽음", "'맞는 것/맞지 않는 것'을 헷갈리거나 내용을 거꾸로 이해했어요. 발문을 끝까지 읽고 '않는'에 동그라미 치는 습관을 들여요."],
+  partial: ["일부만 맞는 보기를 고름", "앞부분만 맞으면 고르는 편이에요. 보기의 뒷부분까지 지문과 맞는지 확인해요."],
+};
+const pct = (o, n) => (n ? Math.round((o / n) * 100) : 0);
+const ymdK = (t) => ymd(new Date(t));
+async function reportView(sid) {
+  const stu = students.find((x) => x.id === sid); if (!stu) { reportFor = null; return teacherView() }
+  app.innerHTML = '<p class="muted"><span class="spin"></span>리포트를 모으는 중…</p>';
+  const [{ data: rows }, { data: evs }] = await Promise.all([sb.from("progress").select("set_id,state,updated_at,done_n").eq("student_id", sid), sb.from("evals").select("set_id,total,result,submitted_at,teacher_note").eq("student_id", sid)]);
+  if (reportFor !== sid) return;
+  const since = reportDays ? Date.now() - reportDays * 864e5 : 0;
+  const setBy = Object.fromEntries(sets.map((x) => [x.id, x]));
+  const evBy = Object.fromEntries((evs || []).map((e) => [e.set_id, e]));
+  const done = (rows || []).filter((r) => setBy[r.set_id] && new Date(r.updated_at).getTime() >= since).sort((a, b) => a.updated_at.localeCompare(b.updated_at));
+  const mine = sets.filter((x) => (!x.assignees || x.assignees.includes(sid)) && x.published && assignedOf(x) <= today() && new Date(assignedOf(x) + "T23:59:59+09:00").getTime() >= since);
+  const subs = mine.filter((x) => evBy[x.id]), onT = subs.filter((x) => !x.due || new Date(evBy[x.id].submitted_at) <= new Date(x.due + "T23:59:59+09:00"));
+  // 영역·유형·오답 습관·낱말
+  const area = {}, type = {}, habit = {}, missed = []; let wrongN = 0;
+  const add = (o, k, ok) => { const x = (o[k] ||= [0, 0]); x[1]++; if (ok) x[0]++ };
+  for (const r of done) {
+    const set = setBy[r.set_id], st = r.state || {};
+    if (isD(set)) continue;
+    set.vocab.forEach((v, i) => { const p = st.v?.[i]; if (p == null) return; const ok = shuffle([v.meaning, ...v.wrong.filter(Boolean)], set.id + "v" + i)[p] === v.meaning; add(area, "V", ok); if (!ok) missed.push(v.word) });
+    set.quiz.forEach((q, i) => { const p = st.q?.[i]; if (p == null) return; const opts = shuffle([q.answer, ...q.wrong.filter(Boolean)], set.id + "q" + i), ok = opts[p] === q.answer;
+      add(area, q.type?.[0] || "F", ok); if (q.type) add(type, q.type, ok);
+      if (!ok) { wrongN++; const j = q.wrong.indexOf(opts[p]), k = q.wrongKind?.[j]; if (HABITS[k] && q.type !== "C2") habit[k] = (habit[k] || 0) + 1 } });
+  }
+  const areaKeys = Object.keys(AREAS).filter((a) => area[a]);
+  const weak = Object.entries(type).filter(([, [, n]]) => n >= 2).map(([k, [o, n]]) => [k, o, n, pct(o, n)]).sort((a, b) => a[3] - b[3] || b[2] - a[2]).filter((x) => x[3] < 80).slice(0, 3);
+  const habitTop = Object.entries(habit).sort((a, b) => b[1] - a[1]);
+  // 서술형·낱말 문장·토론 점수 추이
+  const trend = done.map((r) => ({ set: setBy[r.set_id], ev: evBy[r.set_id] })).filter((x) => x.ev);
+  const items = {}; trend.filter((x) => isN(x.set)).forEach((x) => RUB.forEach(([k]) => { const sc = x.ev.result?.items?.[k]?.score; if (sc) add(items, k, 0), (items[k][0] += sc) }));
+  const badges = trend.filter((x) => isD(x.set) && x.ev.result?.badge).map((x) => x.ev.result.badge);
+  // 다음에 할 일(규칙 기반)
+  const tips = [];
+  const lowA = areaKeys.map((a) => [a, pct(...area[a]), area[a][1]]).filter((x) => x[2] >= 3).sort((a, b) => a[1] - b[1])[0];
+  if (lowA && lowA[1] < 70) tips.push(`<b>${AREAS[lowA[0]]}</b> 영역이 가장 약해요(${lowA[1]}%). 다음 세트에서 이 영역 문제를 조금 늘려 볼게요.`);
+  if (habitTop[0] && habitTop[0][1] >= 2) tips.push(`<b>${HABITS[habitTop[0][0]][0]}</b>: ${HABITS[habitTop[0][0]][1]}`);
+  if (weak[0]) tips.push(`<b>${TYPE_NAMES[weak[0][0]]}</b> 문제를 자주 틀려요(${weak[0][1]}/${weak[0][2]}).`);
+  if (mine.length && subs.length < mine.length) tips.push(`받은 숙제 ${mine.length}개 중 ${mine.length - subs.length}개를 아직 내지 않았어요.`);
+  if (!tips.length && done.length) tips.push("고르게 잘하고 있어요. 지문 길이나 학년 단계를 한 단계 올려 봐도 좋아요.");
+  const bar = (label, o, n) => { const p = pct(o, n); return `<div class="rbar"><span class="rl">${label}</span><span class="rt"><i class="${p >= 80 ? "hi" : p >= 50 ? "mid" : "lo"}" style="width:${Math.max(p, 2)}%"></i></span><span class="rv">${p}% <small>${o}/${n}</small></span></div>` };
+  const period = reportDays ? `최근 ${reportDays / 7}주` : "전체 기간";
+  app.innerHTML = `<div class="btns noprint" style="margin:0 0 12px"><button class="small ghost" id="bk">← 학생 목록</button>
+    <select id="rd" class="small" style="width:auto">${[[0, "전체 기간"], [28, "최근 4주"], [56, "최근 8주"]].map(([d, l]) => `<option value="${d}" ${d === reportDays ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <button class="small" id="pr">🖨️ 인쇄·PDF 저장</button></div>
+  <section class="report">
+  <div class="rhead"><img src="/brand/eum-wordmark.png" alt="이음과지음학원"><div><h1>${esc(stu.name)} 학습 리포트</h1><p class="muted">COGITO 문해력 · ${period} · ${today().replace(/-/g, ".")} 기준</p></div></div>
+  ${!done.length ? '<div class="card note"><p>이 기간에 푼 숙제가 아직 없어요.</p></div>' : `
+  <div class="card"><div class="kpis">
+    <div><span class="muted">받은 숙제</span><b>${mine.length}</b></div>
+    <div><span class="muted">제출</span><b>${subs.length}</b></div>
+    <div><span class="muted">마감 지킴</span><b>${subs.length ? pct(onT.length, subs.length) + "%" : "-"}</b></div>
+    <div><span class="muted">푼 문제</span><b>${areaKeys.reduce((a, k) => a + area[k][1], 0)}</b></div></div></div>
+  <div class="card"><h3>영역별 정답률</h3><p class="muted">낱말 뜻·내용 확인 문제를 5영역으로 묶었어요. 80% 이상이면 초록, 50% 아래면 빨강이에요.</p>
+    ${areaKeys.length ? areaKeys.map((a) => bar(AREAS[a], ...area[a])).join("") : '<p class="muted">객관식 문제를 푼 기록이 없어요.</p>'}</div>
+  <div class="grid2">
+    <div class="card"><h3>더 연습할 유형</h3>${weak.length ? `<ol class="rlist">${weak.map(([k, o, n]) => `<li><b>${TYPE_NAMES[k]}</b> <span class="muted">${o}/${n}</span></li>`).join("")}</ol>` : '<p class="muted">2번 이상 나온 유형 중 80% 아래인 것이 없어요. 👍</p>'}</div>
+    <div class="card"><h3>오답 습관</h3>${habitTop.length ? `<ul class="rlist">${habitTop.map(([k, n]) => `<li>${HABITS[k][0]} <span class="muted">${n}번</span></li>`).join("")}</ul>` : `<p class="muted">${wrongN ? "아직 습관을 판단할 만큼 쌓이지 않았어요." : "틀린 문제가 없어요."}</p>`}</div>
+  </div>
+  ${Object.keys(items).length ? `<div class="card"><h3>생각 쓰기 (평균 점수, 3점 만점)</h3>${RUB.filter(([k]) => items[k]).map(([k, n]) => { const [t, c] = items[k]; return bar(n, t, c * 3).replace(/<small>.*?<\/small>/, `<small>평균 ${(t / c).toFixed(1)}점</small>`) }).join("")}</div>` : ""}
+  ${trend.length ? `<div class="card"><h3>숙제별 점수</h3><table class="rtab"><thead><tr><th>날짜</th><th>숙제</th><th>점수</th></tr></thead><tbody>${trend.map((x) => `<tr><td>${md(ymdK(x.ev.submitted_at))}</td><td>${kindOf(x.set).icon} ${esc(x.set.title)}</td><td><b>${x.ev.total}</b>/${x.ev.result?.max || 12}${x.ev.result?.badge ? " " + esc(x.ev.result.badge) : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
+  ${missed.length ? `<div class="card"><h3>다시 볼 낱말</h3><p>${[...new Set(missed)].map((w) => `<span class="tag">${esc(w)}</span>`).join(" ")}</p></div>` : ""}
+  ${badges.length ? `<div class="card"><h3>토론 배지</h3><p>${badges.map((b) => `<span class="badge">${esc(b)}</span>`).join(" ")}</p></div>` : ""}
+  <div class="card fbx"><h3>다음에 할 일</h3><ul class="rlist">${tips.map((t) => `<li>${t}</li>`).join("")}</ul>
+    <label for="rnote" class="noprint">선생님 한마디 (인쇄에 함께 나와요, 저장되지 않아요)</label><textarea id="rnote" placeholder="예: 요즘 근거를 찾아 쓰는 힘이 좋아졌어요."></textarea><p class="printonly" id="rnoteP"></p></div>`}
+  </section>`;
+  $("#bk").onclick = () => { reportFor = null; teacherView() };
+  $("#rd").onchange = (e) => { reportDays = +e.target.value; reportView(sid) };
+  $("#pr").onclick = () => { const n = $("#rnote"); if (n) $("#rnoteP").textContent = n.value ? "선생님 한마디: " + n.value : ""; print() };
+}
 
 /* ---------- 학생 ---------- */
 function studentNav() {
