@@ -266,3 +266,31 @@ body.auth .wrap{position:relative}
 .authcard .eum{display:none}
 .authfoot{color:rgba(255,255,255,.7);font-size:12px;margin:0;text-align:center}
 @media(max-width:480px){.top .brand img.eumh{height:20px}.top .brand img.mdh{height:20px}.authcard{padding:28px 20px 22px}.authcard .logo img{height:38px}}
+
+/* ===== 옐로우 테마(html.ty) — 풀이닥터처럼 블루/옐로우 고르기 ===== */
+.thbtn{min-height:0;width:30px;height:30px;padding:0;border-radius:50%;border:2px solid rgba(255,255,255,.7);background:transparent;display:grid;place-items:center;flex:none;box-shadow:none}
+.thbtn i{width:16px;height:16px;border-radius:50%;background:var(--yellow)}
+.thbtn:hover{background:rgba(255,255,255,.12)}
+body.auth .thbtn{display:none}
+.thsw{display:flex;gap:6px;background:rgba(255,255,255,.14);border-radius:999px;padding:4px}
+.thsw button{min-height:0;padding:6px 14px;border-radius:999px;border:0;background:transparent;color:#fff;font-size:13px;font-weight:700;display:flex;align-items:center;gap:6px;box-shadow:none}
+.thsw button i{width:12px;height:12px;border-radius:50%;border:1.5px solid #fff}
+.thsw i.b{background:var(--blue)}.thsw i.y{background:var(--yellow)}
+.thsw button.on{background:#fff;color:var(--blue)}
+.thsw button.on i{border-color:rgba(11,45,178,.25)}
+html.ty .top{background:var(--yellow);color:var(--blue);box-shadow:0 2px 14px rgba(150,100,0,.22)}
+html.ty .top .brand img.eumh{filter:none}
+html.ty .top .brand i{background:rgba(11,45,178,.35)}
+html.ty .top a,html.ty .top .who{color:var(--blue)}
+html.ty .top button.ghost{color:var(--blue);border-color:rgba(11,45,178,.4);background:rgba(255,255,255,.55)}
+html.ty .top button.ghost:hover:not(:disabled){background:#fff}
+html.ty .thbtn{border-color:rgba(11,45,178,.55)}html.ty .thbtn i{background:var(--blue)}
+html.ty .thbtn:hover{background:rgba(255,255,255,.4)}
+html.ty body.auth{background:radial-gradient(120% 80% at 50% 0%,#ffd54a 0%,#ffbe00 50%,#f2a900 100%) fixed}
+html.ty body.auth::before{background-image:url(/brand/pattern.svg);background-size:720px auto;opacity:.13}
+html.ty .authwrap .eumw{filter:none}
+html.ty .authcard{box-shadow:0 30px 70px -24px rgba(120,80,0,.45)}
+html.ty .authfoot{color:rgba(11,45,178,.75)}
+html.ty .thsw{background:rgba(11,45,178,.1)}
+html.ty .thsw button{color:var(--blue)}html.ty .thsw button i{border-color:rgba(11,45,178,.35)}
+html.ty .newver{background:var(--blue)}

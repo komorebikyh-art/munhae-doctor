@@ -24,6 +24,23 @@ const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c
 const shuffle = (arr, seed) => { const a = arr.slice(); let x = hash(seed) || 1; for (let i = a.length - 1; i > 0; i--) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; const j = (x >>> 0) % (i + 1); [a[i], a[j]] = [a[j], a[i]] } return a };
 const goHome = () => { if (location.hash) history.replaceState(null, "", location.pathname + location.search); route() };
 
+/* ---------- 화면 색(2026-12-06 코모 요청: 풀이닥터처럼 옐로우·블루 고르기) ----------
+   html.ty = 옐로우. 기기마다 localStorage md-theme에 저장. */
+const THEME = "md-theme";
+const isYellow = () => document.documentElement.classList.contains("ty");
+function setTheme(t) {
+  document.documentElement.classList.toggle("ty", t === "yellow");
+  try { localStorage.setItem(THEME, t) } catch {}
+  const y = t === "yellow";
+  const m = document.querySelector(".top img.mdh"); if (m) m.src = y ? "/brand/munhae-wordmark.svg" : "/brand/munhae-wordmark-white.svg";
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", y ? "#ffbe00" : "#0b2db2");
+  document.querySelectorAll("[data-theme]").forEach((b) => b.classList.toggle("on", b.dataset.theme === t));
+}
+const themeSw = () => `<div class="thsw" role="group" aria-label="화면 색"><button type="button" data-theme="blue" class="${isYellow() ? "" : "on"}"><i class="b"></i>블루</button><button type="button" data-theme="yellow" class="${isYellow() ? "on" : ""}"><i class="y"></i>옐로우</button></div>`;
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-theme]"); if (b) setTheme(b.dataset.theme) });
+$("#thbtn").onclick = () => setTheme(isYellow() ? "blue" : "yellow");
+setTheme(isYellow() ? "yellow" : "blue");
+
 let me = null;            // {id, role, name, login_id}
 let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null, reportFor = null, reportDays = 0;
@@ -123,7 +140,7 @@ function loginView(msg = "") {
     <div class="btns"><button id="lb">들어가기</button></div>
     ${loginTab === "teacher" ? '<p class="foot"><a href="#" id="forgot">비밀번호를 잊었어요</a></p>' : '<p class="foot">비밀번호를 잊었으면 선생님께 말해 주세요.</p>'}
   </form>
-  </section><p class="authfoot">© 이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다</p></div>`;
+  </section>${themeSw()}<p class="authfoot">© 이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다</p></div>`;
   app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
   $("#forgot") && ($("#forgot").onclick = async (e) => {
     e.preventDefault(); const email = $("#li").value.trim();
@@ -920,7 +937,7 @@ function setPwView() {
   <p class="sub">${AUTH_TYPE === "invite" ? "환영해요! 앞으로 쓸 비밀번호를 정해 주세요." : "새 비밀번호를 정해 주세요."}</p>
   <form id="pf"><label for="np">새 비밀번호 (8자 이상)</label><input id="np" type="password" autocomplete="new-password" minlength="8">
   <label for="np2">한 번 더</label><input id="np2" type="password" autocomplete="new-password"><p class="err" id="pe" hidden></p>
-  <div class="btns"><button id="lb">비밀번호 정하기</button></div></form></section></div>`;
+  <div class="btns"><button id="lb">비밀번호 정하기</button></div></form></section>${themeSw()}</div>`;
   $("#pf").onsubmit = async (e) => {
     e.preventDefault(); const a = $("#np").value, b = $("#np2").value, pe = $("#pe");
     const bad = a.length < 8 ? "8자 이상으로 정해 주세요." : a !== b ? "두 칸이 달라요." : ""; if (bad) { pe.textContent = bad; pe.hidden = false; return }
