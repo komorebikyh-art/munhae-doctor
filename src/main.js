@@ -168,7 +168,7 @@ function teacherView() {
     </div>
     ${K.id === "words" ? `<div class="grid2"><div><label for="wn">문제 수</label><select id="wn"><option value="all" ${form.wn === "all" ? "selected" : ""}>목록 전체</option>${[3, 5, 7, 10, 15, 20].map((n) => `<option value="${n}" ${String(form.wn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
       <div><p class="muted" id="wnInfo" style="margin:30px 0 0"></p></div></div>` : ""}
-    ${K.id === "textbook" ? `<div class="grid2"><div><label for="qn">내용 문제 수</label><select id="qn"><option value="">학년 기본 (${({ "1~2": 4, "3~4": 6, "5~6": 8 })[form.grade] || 6}문제)</option>${[3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${String(form.qn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
+    ${K.id === "textbook" ? `<div class="grid2"><div><label for="qn">내용 문제 수</label><select id="qn"><option value="">학년 기본 (1~2학년 4 · 3~4학년 6 · 5~6학년 8문제)</option>${[3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${String(form.qn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
       <div><p class="muted" style="margin:30px 0 0">어휘·사실·구조·추론·적용 5영역을 학년 비율대로 섞어 내요.</p></div></div>` : ""}
     ${K.id === "news" || K.id === "textbook" ? `<p class="muted" id="fit" style="margin:6px 0 0"></p>` : ""}
     <label class="chk" ${K.id !== "news" && K.id !== "textbook" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 250~450자 · 3~4학년 500~800자 · 5~6학년 900~1400자, 사실은 그대로)</span></label>

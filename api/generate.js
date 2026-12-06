@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { requireTeacher, denied, send, readJson, env } from "./_lib.js";
 import { gradeOf } from "./_grades.js";
-import { MCQ_TYPES, planText } from "./_types.js";
+import { MCQ_TYPES, MIX, planText } from "./_types.js";
 
 export const config = { maxDuration: 300 };
 
@@ -155,7 +155,7 @@ export default async function handler(req, res) {
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
         output_config: { effort: cardsOnly || isWords || modelsOnly ? "low" : "medium", format: { type: "json_schema", schema: modelsOnly ? MODELS_ONLY : cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : isDebate ? DEBATE_SCHEMA : SCHEMA } },
-        system: modelsOnly ? MODELS_SYSTEM(grade) : cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : isDebate ? DEBATE_SYSTEM(grade, !!body.article2) : (isBook ? BOOK_SYSTEM : SYSTEM) + "\n" + gradeGuide(grade, !!adapt, isBook ? +body.qn || 0 : 0),
+        system: modelsOnly ? MODELS_SYSTEM(grade) : cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : isDebate ? DEBATE_SYSTEM(grade, !!body.article2) : (isBook ? BOOK_SYSTEM : SYSTEM) + "\n" + gradeGuide(grade, !!adapt, isBook ? +body.qn || (MIX[grade] || MIX["3~4"]).n : 0),
         messages: [{ role: "user", content: modelsOnly ? `<motion>\n${article}\n</motion>\n\n<passage>\n${String(body.article2 || "").slice(0, 20000)}\n</passage>` : isDebate ? `<topic>\n${article}\n</topic>${body.article2 ? `\n\n<article>\n${String(body.article2).slice(0, 20000)}\n</article>` : ""}` : isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();
