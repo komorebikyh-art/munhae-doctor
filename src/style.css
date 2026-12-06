@@ -299,3 +299,8 @@ html.ty .newver{background:var(--blue)}
 .authcard .sub.tagl{display:flex;justify-content:center;align-items:center;gap:10px;letter-spacing:-.005em;word-spacing:0}
 .authcard .sub.tagl span:first-child{font-weight:700;color:var(--blue);letter-spacing:-.01em}
 .authcard .sub.tagl i{width:1px;height:11px;background:#c9cfdc;display:block}
+
+/* 줄바꿈 정리(12-06 코모: 모바일에서 문제·지문 줄맞춤): 한국어 낱말이 줄 끝에서 쪼개지지 않게 띄어쓰기 단위로 넘김 */
+body{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
+.clip,.choice,.card h3,.card p,.fb,.model{word-break:keep-all;overflow-wrap:break-word}
+@media(max-width:600px){.clip{transform:none;padding:18px 16px 16px;font-size:17.5px;line-height:1.85}}
