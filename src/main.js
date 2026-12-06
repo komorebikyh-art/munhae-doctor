@@ -69,7 +69,7 @@ function normalize(o) {
     passage: s(o.passage),
     title: s(o.title),
     vocab: arr(o.vocab, 8).map((v) => ({ word: s(v.word), hanja: s(v.hanja), meaning: s(v.meaning), example: s(v.example), wrong: w3(v.wrong), hint: s(v.hint) })).filter((v) => v.word),
-    quiz: arr(o.quiz, 12).map((q) => ({ type: TYPE_NAMES[q.type] ? q.type : "", q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), whyWrong: w3(q.whyWrong), explain: s(q.explain), para: s(q.para) })).filter((q) => q.q),
+    quiz: arr(o.quiz, 12).map((q) => ({ type: TYPE_NAMES[q.type] ? q.type : "", q: s(q.q), answer: s(q.answer), wrong: w3(q.wrong), whyWrong: w3(q.whyWrong), wrongKind: arr(q.wrongKind, 3).map(s), explain: s(q.explain), para: s(q.para) })).filter((q) => q.q),
     topic: { model: s(o.topic?.model), wrong: w3(o.topic?.wrong) },
     summary: { points: arr(o.summary?.points, 5).map(s), model: s(o.summary?.model) },
     important: { hint: s(o.important?.hint), model: s(o.important?.model) },
@@ -170,6 +170,7 @@ function teacherView() {
       <div><p class="muted" id="wnInfo" style="margin:30px 0 0"></p></div></div>` : ""}
     ${K.id === "textbook" ? `<div class="grid2"><div><label for="qn">내용 문제 수</label><select id="qn"><option value="">학년 기본 (${({ "1~2": 4, "3~4": 6, "5~6": 8 })[form.grade] || 6}문제)</option>${[3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${String(form.qn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
       <div><p class="muted" style="margin:30px 0 0">어휘·사실·구조·추론·적용 5영역을 학년 비율대로 섞어 내요.</p></div></div>` : ""}
+    ${K.id === "news" || K.id === "textbook" ? `<p class="muted" id="fit" style="margin:6px 0 0"></p>` : ""}
     <label class="chk" ${K.id !== "news" && K.id !== "textbook" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 250~450자 · 3~4학년 500~800자 · 5~6학년 900~1400자, 사실은 그대로)</span></label>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
@@ -190,6 +191,12 @@ function teacherView() {
   if ($("#wn")) { $("#wn").addEventListener("change", sync); wInfo() }
   if ($("#dtopic")) $("#dtopic").addEventListener("input", sync);
   if ($("#qn")) $("#qn").addEventListener("change", sync);
+  // 지문 길이가 학년 기준에 맞는지 바로 알려 줌(교재 분석 기준, 공백 뺀 글자 수)
+  const FIT = { "1~2": [250, 450], "3~4": [500, 800], "5~6": [900, 1400] };
+  const fit = () => { const e = $("#fit"); if (!e) return; const t = $("#art").value, n = t.replace(/\s/g, "").length; if (!n) { e.textContent = ""; return }
+    const p = t.split(/\n\s*\n/).filter((x) => x.trim()).length, [lo, hi] = FIT[$("#gr").value] || FIT["3~4"];
+    e.innerHTML = `지문 ${n}자 · ${p}문단 — ${$("#gr").value}학년 기준 ${lo}~${hi}자. ` + (n < lo ? "조금 짧아요. 그대로 써도 되고, 문제 수를 줄이면 좋아요." : n > hi * 1.8 ? "꽤 길어요. 한 번에 읽기 좋게 나누어 내는 걸 권해요." : n > hi ? "기준보다 길어요. '학년에 맞게 지문 다듬기'를 켜면 줄여 줘요." : "알맞아요 👍") };
+  ["#art", "#gr"].forEach((x) => $(x).addEventListener("input", fit)); fit();
   app.querySelectorAll("[data-kind]").forEach((b) => (b.onclick = () => { form.kind = b.dataset.kind; LS.set("mhd-form", form); errMsg = ""; teacherView() }));
   $("#ocrBtn").onclick = () => $("#ocrFile").click();
   $("#ocrFile").onchange = async (e) => {

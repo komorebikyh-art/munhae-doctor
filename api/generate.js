@@ -31,8 +31,8 @@ const SCHEMA = {
       type: "array",
       items: {
         type: "object", additionalProperties: false,
-        required: ["type", "q", "answer", "wrong", "whyWrong", "explain", "para"],
-        properties: { type: { type: "string", enum: MCQ_TYPES }, q: str, answer: str, wrong: three, whyWrong: three, explain: str, para: str },
+        required: ["type", "q", "answer", "wrong", "whyWrong", "wrongKind", "explain", "para"],
+        properties: { type: { type: "string", enum: MCQ_TYPES }, q: str, answer: str, wrong: three, whyWrong: three, wrongKind: { type: "array", items: { type: "string", enum: ["word", "opposite", "notin", "partial"] } }, explain: str, para: str },
       },
     },
     topic: { type: "object", additionalProperties: false, required: ["model", "wrong"], properties: { model: str, wrong: three } },
@@ -75,7 +75,7 @@ const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과�
 만들 것:
 - title: 기사 내용을 담은 짧은 제목(20자 이내)
 - vocab(개수는 아래 학년 기준): 기사에 실제로 나오는 낱말 중 이 학년에게 어렵거나 중요한 것, 한자어 우선. word는 지문에 나온 형태 그대로, hanja는 한자어면 한자(예: 環境) 아니면 빈 문자열, meaning은 아이 눈높이 뜻 풀이 한 문장, example은 기사와 다른 상황의 쉬운 예문, wrong은 그럴듯하지만 틀린 뜻. meaning과 wrong 보기 모두 문장 형식·끝맺음·길이를 똑같이 맞추세요(예: 모두 "~하는 것을 말해요."처럼 같은 존댓말 어미). 정답만 어미나 길이가 달라 눈치로 고를 수 있으면 안 됩니다.
-- quiz(개수·유형은 아래 학년 기준): type은 아래 '영역별 문제 수'에서 고른 유형 코드. wrong은 정답과 같은 문장 형식·끝맺음·비슷한 길이의 오답. whyWrong은 wrong과 같은 순서로, 그 보기가 왜 틀렸는지 학생에게 말하듯 한 문장씩(예: "2문단에 따르면 ~라서 맞지 않아요."). explain은 근거 위치를 먼저 짚는 한두 문장 해설("○문단에서 ~라고 했어요. 그래서 ~"). para는 정답 근거가 있는 곳(예: "2문단", "1·3문단", 글 전체면 "전체").
+- quiz(개수·유형은 아래 학년 기준): type은 아래 '영역별 문제 수'에서 고른 유형 코드. wrong은 정답과 같은 문장 형식·끝맺음·비슷한 길이의 오답. whyWrong은 wrong과 같은 순서로, 그 보기가 왜 틀렸는지 학생에게 말하듯 한 문장씩(예: "2문단에 따르면 ~라서 맞지 않아요."). explain은 근거 위치를 먼저 짚는 한두 문장 해설("○문단에서 ~라고 했어요. 그래서 ~"). wrongKind는 wrong과 같은 순서로 오답의 종류: word(글에 나온 낱말을 썼지만 내용이 틀림), opposite(글과 반대), notin(글에 없는 내용·배경지식으로만 그럴듯함), partial(일부만 맞음). 한 문제의 오답은 되도록 서로 다른 종류로. para는 정답 근거가 있는 곳(예: "2문단", "1·3문단", 글 전체면 "전체").
   유형 코드 뜻: V1 낱말 뜻 짐작, V2 어휘 활용, V3 관용 표현·한자어, F1 세부 내용, F2 근거 찾기, F3 가리키는 말·이어 주는 말, S1 중심 내용, S2 순서·분류, I1 숨은 까닭, I2 생략·결과 짐작, I3 비유·제목 의미, C1 새 상황 적용, C2 알맞지 않게 말한 친구(친구 3~4명의 말 가운데 글과 어긋나는 말 고르기).
   발문은 유형에 맞게 다양하게: F1 "글의 내용과 맞지 않는 것은?", F2 "~라고 생각한 근거로 알맞은 것은?", F3 "밑줄 친 '이것'이 가리키는 것은?", I1 "~한 까닭으로 알맞은 것은?", I2 "이 뒤에 일어날 일로 알맞은 것은?", C1 "이 글의 내용을 바르게 적용한 것은?", C2 "이 글을 읽고 알맞지 않게 말한 친구는?" 처럼. 정답이 하나로 분명해야 합니다.
 - topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제(model과 같은 끝맺음·비슷한 길이)
