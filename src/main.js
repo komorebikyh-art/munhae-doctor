@@ -76,7 +76,7 @@ const assignedOf = (s) => s.assigned || (s.createdAt ? ymd(new Date(s.createdAt)
 const md = (ds) => { if (!ds) return ""; const [, m, d] = ds.split("-"); const w = "일월화수목금토"[new Date(ds + "T00:00").getDay()]; return `${+m}/${+d}(${w})` };
 const daysLeft = (ds) => Math.round((new Date(ds + "T00:00") - new Date(today() + "T00:00")) / 864e5);
 const dueTag = (ds) => { if (!ds) return ""; const n = daysLeft(ds); return n < 0 ? '<span class="tag late">마감 지났어요</span>' : n === 0 ? '<span class="tag due0">오늘까지</span>' : `<span class="tag ${n <= 2 ? "due0" : "dueN"}">D-${n}</span>` };
-const fromRow = (r) => ({ assignees: r.assignees ?? null, id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content });
+const fromRow = (r) => ({ assignees: r.assignees ?? null, id: r.id, title: r.title, article: r.article, source: r.source, grade: r.grade, published: r.published, createdAt: r.created_at, ...r.content, createdBy: r.created_by || null });
 function normCards(x) {
   const s = (v) => (typeof v === "string" ? v.trim() : "");
   return (Array.isArray(x) ? x.slice(0, 8) : []).map((c) => ({ emoji: s(c?.emoji).slice(0, 16), title: s(c?.title), text: s(c?.text) })).filter((c) => c.title || c.text);
@@ -101,9 +101,20 @@ async function loadSets() {
   if (error) throw error;
   sets = data.map(fromRow).sort((a, b) => assignedOf(b).localeCompare(assignedOf(a)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
 }
+let teacherNames = {};   // 세트를 만든·고친 선생님 이름(2026-12-06 코모 요청)
 async function loadStudents() {
-  const { data } = await sb.from("profiles").select("id,name,login_id,created_at").eq("role", "student").order("name");
+  const [{ data }, { data: ts }] = await Promise.all([
+    sb.from("profiles").select("id,name,login_id,created_at").eq("role", "student").order("name"),
+    sb.from("profiles").select("id,name").eq("role", "teacher"),
+  ]);
   students = data || [];
+  teacherNames = Object.fromEntries((ts || []).map((t) => [t.id, t.name]));
+}
+const tName = (id) => (id ? teacherNames[id] || "(지운 선생님)" : "");
+function byLine(s) {
+  const a = tName(s.createdBy), b = tName(s.editedBy);
+  if (!a && !b) return "";
+  return "✍️ " + (a ? esc(a) + " 선생님" : "") + (b && b !== a ? `${a ? " · " : ""}고친 사람 ${esc(b)} 선생님` : "");
 }
 async function api(path, method, body) {
   const { data: { session } } = await sb.auth.getSession();
@@ -204,7 +215,7 @@ function teacherView() {
   </div></div>
   <h2 style="margin-top:34px">저장한 세트</h2>
   <div class="card">${sets.length ? sets.map((s) => `
-    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}<br>${kindOf(s).icon} ${esc(kindOf(s).name)} · 👥 ${esc(whoLabel(s))}</span></span>
+    <div class="setrow"><span class="t">${esc(s.title || "제목 없음")}${s.published ? "" : ' <span class="tag">숨김</span>'}${assignedOf(s) > today() ? ' <span class="tag">예약</span>' : ""}<br><span class="muted">${esc(s.grade)}학년 · 내준 날 ${md(assignedOf(s))}${s.due ? ` · 마감 ${md(s.due)}` : " · 마감 없음"}<br>${kindOf(s).icon} ${esc(kindOf(s).name)} · 👥 ${esc(whoLabel(s))}${byLine(s) ? "<br>" + byLine(s) : ""}</span></span>
     <button class="small" data-res="${esc(s.id)}">학생 결과</button>
     <button class="small ghost" data-open="${esc(s.id)}">미리 보기</button>
     <button class="small ghost" data-edit="${esc(s.id)}">고치기</button>
@@ -321,6 +332,7 @@ function editorView() {
   const d = draft;
   app.innerHTML = `
   <h1>학습 세트 확인하기</h1>
+  ${!d.isNew && byLine(d) ? `<p class="muted" style="margin:0 0 4px">${byLine(d)}</p>` : ""}
   <p class="muted">AI가 만든 내용이에요. 틀리거나 어려운 곳을 고치고, 필요 없는 문제는 빼 주세요.</p>
   <div class="card">${field("title", d.title, "제목")}
     <div class="grid2"><div><label for="dAs">숙제 내준 날</label><input type="date" id="dAs" value="${esc(d.assigned || assignedOf(d))}"></div>
@@ -405,7 +417,7 @@ function editorView() {
     if (draft.due && draft.due < draft.assigned) { errMsg = "마감일이 내준 날보다 앞서요. 날짜를 확인해 주세요."; return editorView() }
     const b = $("#save"); b.disabled = true; b.textContent = "저장 중…";
     const row = { id: draft.id, title: draft.title, article: draft.article, source: draft.source, grade: draft.grade, published: draft.published ?? true, assignees: draft.assignees?.length ? draft.assignees : null,
-      content: Object.fromEntries(CONTENT_KEYS.map((k) => [k, draft[k]])), updated_at: new Date().toISOString() };
+      content: { ...Object.fromEntries(CONTENT_KEYS.map((k) => [k, draft[k]])), editedBy: me.id }, updated_at: new Date().toISOString() };
     if (draft.isNew) row.created_by = me.id;
     const { error } = await sb.from("sets").upsert(row);
     if (error) { errMsg = "저장하지 못했어요: " + error.message; return editorView() }
