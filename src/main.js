@@ -137,7 +137,7 @@ function loginView(msg = "") {
   document.body.classList.add("auth");
   app.innerHTML = `<div class="authwrap"><img class="eumw" src="/brand/eum-logo.png" alt="이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다"><section class="authcard">
   <h1 class="logo"><img src="/brand/munhae-wordmark.svg" alt="문해력닥터"></h1>
-  <p class="sub">COGITO 문해력 · 선생님·학생 로그인</p>
+  <p class="sub tagl"><span>COGITO 문해력</span><i aria-hidden="true"></i><span>선생님 · 학생 로그인</span></p>
   <div class="seg" role="tablist"><button type="button" role="tab" aria-selected="${loginTab === "student"}" class="${loginTab === "student" ? "on" : ""}" data-lt="student">학생</button><button type="button" role="tab" aria-selected="${loginTab === "teacher"}" class="${loginTab === "teacher" ? "on" : ""}" data-lt="teacher">선생님</button></div>
   <p class="hello">${loginTab === "student" ? "복습하러 왔어요!" : "선생님 로그인"}</p>
   <form id="lf" autocomplete="on">

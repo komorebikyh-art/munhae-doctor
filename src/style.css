@@ -294,3 +294,8 @@ html.ty .authfoot{color:rgba(11,45,178,.75)}
 html.ty .thsw{background:rgba(11,45,178,.1)}
 html.ty .thsw button{color:var(--blue)}html.ty .thsw button i{border-color:rgba(11,45,178,.35)}
 html.ty .newver{background:var(--blue)}
+
+/* 로그인 부제 간격 정리(12-06 코모 요청) */
+.authcard .sub.tagl{display:flex;justify-content:center;align-items:center;gap:10px;letter-spacing:-.005em;word-spacing:0}
+.authcard .sub.tagl span:first-child{font-weight:700;color:var(--blue);letter-spacing:-.01em}
+.authcard .sub.tagl i{width:1px;height:11px;background:#c9cfdc;display:block}
