@@ -657,10 +657,10 @@ async function studentView(set, preview) {
         ${st.side ? `<div class="card"><h3>왜 ${sideName}인가요? 처음 생각을 한두 문장으로 말해 보세요.</h3>${ta("dfirst", "first", "나는 ~라고 생각해요. 왜냐하면 …")}</div>` : '<p class="muted">찬성과 반대 중 하나를 골라요. 정답은 없어요. 까닭을 잘 말하는 것이 중요해요.</p>'}`;
       if (s >= 2 && s <= 5 && !st.side) body = `<h2>${STP[s]}</h2><p class="note">먼저 '2. 입장 고르기'에서 찬성이나 반대를 골라 주세요.</p>`;
       const factCard = (f, key) => `<div class="fact ${f.side}"><b>${f.side === "pro" ? "👍" : "👎"} ${esc(f.title || "")}</b><p>${esc(f.fact || f.a)}</p>${(f.sources || (f.url ? [f] : [])).map((x) => `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">📎 ${esc(x.source)}</a>`).join(" ")}
-        <div class="btns"><button class="small ghost" data-use="${key}" data-to="e1">근거 1에 넣기</button><button class="small ghost" data-use="${key}" data-to="e2">근거 2에 넣기</button></div></div>`;
+</div>`; // '근거에 넣기' 버튼은 뺌(12-06 코모: 아이들이 생각 없이 눌러 버릴 수 있음). 읽고 자기 말로 쓰게 한다.
       const facts = set.facts || [], mine = facts.filter((f) => f.side === st.side), theirs = facts.filter((f) => f.side !== st.side);
       const qa = st.qa || [];
-      const boxHtml = (focusOther) => `<div class="card"><h3>📚 자료 상자</h3><p class="muted">믿을 만한 곳에서 모은 자료예요. 근거로 쓰면 출처가 함께 들어가요.</p>
+      const boxHtml = (focusOther) => `<div class="card"><h3>📚 자료 상자</h3><p class="muted">믿을 만한 곳에서 모은 자료예요. 읽어 보고, 근거로 쓸 내용은 <b>내 말로 바꿔서</b> 적어요. 어디서 봤는지(출처)도 함께 적으면 더 믿음직해요.</p>
         ${facts.length ? `${(focusOther ? theirs : mine).map((f) => factCard(f, "f" + facts.indexOf(f))).join("")}
         ${(focusOther ? mine : theirs).length ? `<details class="orig"><summary>${focusOther ? "내 쪽" : "상대 쪽"} 자료도 보기</summary>${(focusOther ? mine : theirs).map((f) => factCard(f, "f" + facts.indexOf(f))).join("")}</details>` : ""}` : '<p class="muted">이 토론에는 자료 상자가 없어요.</p>'}</div>
         <div class="card"><h3>🔎 질문 도우미</h3><p class="muted">궁금한 것을 물어보면 어린이 신문·공공기관·백과사전에서 찾아 알려 줘요. <b>${Math.max(0, 5 - qa.length)}번</b> 더 물어볼 수 있어요.</p>
