@@ -6,6 +6,8 @@ const POINTS_ON = false; // 포인트 기능 보류(2026-12-06 코모). true로 
 import { RUBRIC } from "../api/_rubric.js";
 import { DEBATE_RUBRIC, SIDES, AI_TURNS } from "../api/_debate.js";
 
+// 초대·비밀번호 찾기 메일 링크로 들어왔는지(Supabase가 주소의 #를 지우기 전에 읽어 둠)
+let AUTH_TYPE = /type=(invite|recovery)/.exec(location.hash)?.[1] || "";
 // 로그인 유지(2026-12-06 코모 요청): 켜면 localStorage(브라우저를 닫아도 유지), 끄면 sessionStorage(창을 닫으면 로그아웃).
 const KEEP = "md-keep";
 const keepOn = () => { try { return localStorage.getItem(KEEP) !== "0" } catch { return true } };
@@ -119,9 +121,16 @@ function loginView(msg = "") {
     ${msg ? `<p class="err">${esc(msg)}</p>` : ""}
     <label class="keep"><input type="checkbox" id="lk" ${keepOn() ? "checked" : ""}> 로그인 유지 <span class="muted">(내 기기에서만 켜 주세요)</span></label>
     <div class="btns"><button id="lb">들어가기</button></div>
+    ${loginTab === "teacher" ? '<p class="foot"><a href="#" id="forgot">비밀번호를 잊었어요</a></p>' : '<p class="foot">비밀번호를 잊었으면 선생님께 말해 주세요.</p>'}
   </form>
   </section><p class="authfoot">© 이음과지음학원 · 생각을 잇다, 공부의 힘을 짓다</p></div>`;
   app.querySelectorAll("[data-lt]").forEach((b) => (b.onclick = () => { loginTab = b.dataset.lt; loginView() }));
+  $("#forgot") && ($("#forgot").onclick = async (e) => {
+    e.preventDefault(); const email = $("#li").value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return loginView("위 이메일 칸에 이메일을 넣고 다시 눌러 주세요.");
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/" });
+    loginView(error ? "메일을 보내지 못했어요: " + error.message : "비밀번호를 새로 정하는 메일을 보냈어요. 메일함을 확인해 주세요.");
+  });
   $("#lf").onsubmit = async (e) => {
     e.preventDefault();
     const id = $("#li").value.trim(), pw = $("#lp").value;
@@ -904,9 +913,27 @@ async function route() {
   }
   return me.role === "teacher" ? teacherView() : studentHome();
 }
+function setPwView() {
+  document.body.classList.add("auth"); topNav.innerHTML = "";
+  app.innerHTML = `<div class="authwrap"><img class="eumw" src="/brand/eum-logo.png" alt="이음과지음학원"><section class="authcard">
+  <h1 class="logo"><img src="/brand/munhae-wordmark.svg" alt="문해력닥터"></h1>
+  <p class="sub">${AUTH_TYPE === "invite" ? "환영해요! 앞으로 쓸 비밀번호를 정해 주세요." : "새 비밀번호를 정해 주세요."}</p>
+  <form id="pf"><label for="np">새 비밀번호 (8자 이상)</label><input id="np" type="password" autocomplete="new-password" minlength="8">
+  <label for="np2">한 번 더</label><input id="np2" type="password" autocomplete="new-password"><p class="err" id="pe" hidden></p>
+  <div class="btns"><button id="lb">비밀번호 정하기</button></div></form></section></div>`;
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault(); const a = $("#np").value, b = $("#np2").value, pe = $("#pe");
+    const bad = a.length < 8 ? "8자 이상으로 정해 주세요." : a !== b ? "두 칸이 달라요." : ""; if (bad) { pe.textContent = bad; pe.hidden = false; return }
+    $("#lb").disabled = true; const { error } = await sb.auth.updateUser({ password: a });
+    if (error) { pe.textContent = "정하지 못했어요: " + error.message; pe.hidden = false; $("#lb").disabled = false; return }
+    AUTH_TYPE = ""; history.replaceState(null, "", location.pathname); document.body.classList.remove("auth"); boot();
+  };
+}
+sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") { AUTH_TYPE = "recovery"; setPwView() } });
 async function boot() {
   const { data: { session } } = await sb.auth.getSession();
   if (!session) { me = null; return loginView() }
+  if (AUTH_TYPE) return setPwView();
   { const { error } = await sb.auth.getUser(); // 다른 곳에서 로그아웃돼 세션이 끝났으면 다시 로그인
     if (error && (error.status === 401 || error.status === 403 || /session|jwt/i.test(error.code || error.message || ""))) { await sb.auth.signOut({ scope: "local" }); me = null; return loginView("로그인이 끝났어요. 다시 로그인해 주세요.") } }
   const { data: prof } = await sb.from("profiles").select("id,role,name,login_id").eq("id", session.user.id).maybeSingle();
