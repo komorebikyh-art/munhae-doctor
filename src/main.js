@@ -47,7 +47,7 @@ const isN = (s) => !isW(s) && !isD(s);
 const nSteps = (s) => (isW(s) ? WSTEPS.length - 1 : isD(s) ? DSTEPS.length - 1 : 7);
 // 문제 유형 체계 v1(api/_types.js와 같은 코드). 학생 결과·리포트에서 영역별로 묶어 본다.
 const AREAS = { V: "어휘", F: "사실 이해", S: "구조·요약", I: "추론", C: "적용·비판" };
-const TYPE_NAMES = { V1: "낱말 뜻 짐작", V2: "어휘 활용", V3: "관용 표현·한자어", F1: "세부 내용", F2: "근거 찾기", F3: "가리키는 말·이어 주는 말", S1: "중심 내용", S2: "순서·분류", I1: "숨은 까닭", I2: "생략·결과 짐작", I3: "비유·제목 의미", C1: "새 상황 적용", C2: "알맞지 않게 말한 친구" };
+const TYPE_NAMES = { V1: "낱말 뜻 짐작", V2: "어휘 활용", V3: "관용 표현·한자어", V4: "낱말 관계", V5: "여러 뜻 낱말", F1: "세부 내용", F2: "근거 찾기", F3: "가리키는 말·이어 주는 말", F4: "답할 수 있는 질문", S1: "중심 내용", S2: "순서·분류", S4: "관점·두 글 비교", I1: "숨은 까닭", I2: "생략·결과 짐작", I3: "비유·제목 의미", C1: "새 상황 적용", C2: "알맞지 않게 말한 친구" };
 const isB = (s) => s?.kind === "textbook";
 const docW = (s) => (isB(s) ? "글" : "기사");
 const kindOf = (s) => KINDS.find((k) => k.id === (s?.kind || "news")) || KINDS[0];
@@ -171,7 +171,7 @@ function teacherView() {
     ${K.id === "textbook" ? `<div class="grid2"><div><label for="qn">내용 문제 수</label><select id="qn"><option value="">학년 기본 (1~2학년 4 · 3~4학년 6 · 5~6학년 8문제)</option>${[3, 4, 5, 6, 8, 10].map((n) => `<option value="${n}" ${String(form.qn) === String(n) ? "selected" : ""}>${n}문제</option>`).join("")}</select></div>
       <div><p class="muted" style="margin:30px 0 0">어휘·사실·구조·추론·적용 5영역을 학년 비율대로 섞어 내요.</p></div></div>` : ""}
     ${K.id === "news" || K.id === "textbook" ? `<p class="muted" id="fit" style="margin:6px 0 0"></p>` : ""}
-    <label class="chk" ${K.id !== "news" && K.id !== "textbook" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 250~450자 · 3~4학년 500~800자 · 5~6학년 900~1400자, 사실은 그대로)</span></label>
+    <label class="chk" ${K.id !== "news" && K.id !== "textbook" ? "hidden" : ""}><input type="checkbox" id="adapt" ${form.adapt ? "checked" : ""}> 학년에 맞게 지문 다듬기 <span class="muted">(1~2학년 250~450자 · 3~4학년 500~800자 · 5~6학년 650~1000자, 사실은 그대로)</span></label>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="gen" ${busy ? "disabled" : ""}>${busy ? '<span class="spin"></span>만드는 중… <span id="sec">0</span>초' : "학습 세트 만들기"}</button></div>
     <p class="muted">${K.id === "words" ? "보통 10~30초 걸려요." : "보통 30초~1분 걸려요."}</p>
@@ -192,7 +192,7 @@ function teacherView() {
   if ($("#dtopic")) $("#dtopic").addEventListener("input", sync);
   if ($("#qn")) $("#qn").addEventListener("change", sync);
   // 지문 길이가 학년 기준에 맞는지 바로 알려 줌(교재 분석 기준, 공백 뺀 글자 수)
-  const FIT = { "1~2": [250, 450], "3~4": [500, 800], "5~6": [900, 1400] };
+  const FIT = { "1~2": [250, 450], "3~4": [500, 800], "5~6": [650, 1000] };
   const fit = () => { const e = $("#fit"); if (!e) return; const t = $("#art").value, n = t.replace(/\s/g, "").length; if (!n) { e.textContent = ""; return }
     const p = t.split(/\n\s*\n/).filter((x) => x.trim()).length, [lo, hi] = FIT[$("#gr").value] || FIT["3~4"];
     e.innerHTML = `지문 ${n}자 · ${p}문단 — ${$("#gr").value}학년 기준 ${lo}~${hi}자. ` + (n < lo ? "조금 짧아요. 그대로 써도 되고, 문제 수를 줄이면 좋아요." : n > hi * 1.8 ? "꽤 길어요. 한 번에 읽기 좋게 나누어 내는 걸 권해요." : n > hi ? "기준보다 길어요. '학년에 맞게 지문 다듬기'를 켜면 줄여 줘요." : "알맞아요 👍") };
