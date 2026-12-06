@@ -55,14 +55,16 @@ const WORDS_SCHEMA = {
     },
   },
 };
+const MODELS = { type: "object", additionalProperties: false, required: ["pro", "con"], properties: { pro: str, con: str } };
 const DEBATE_SCHEMA = {
-  type: "object", additionalProperties: false, required: ["title", "motion", "passage", "terms", "proHelp", "conHelp"],
+  type: "object", additionalProperties: false, required: ["title", "motion", "passage", "terms", "proHelp", "conHelp", "models"],
   properties: {
     title: str, motion: str, passage: str,
     terms: { type: "array", items: { type: "object", additionalProperties: false, required: ["word", "meaning"], properties: { word: str, meaning: str } } },
-    proHelp: three, conHelp: three,
+    proHelp: three, conHelp: three, models: MODELS,
   },
 };
+const MODELS_ONLY = { type: "object", additionalProperties: false, required: ["models"], properties: { models: MODELS } };
 const CARDS_ONLY = { type: "object", additionalProperties: false, required: ["cards"], properties: { cards: CARDS } };
 
 const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과정)을 돕는 한국어 교사입니다.
@@ -117,7 +119,13 @@ const DEBATE_SYSTEM = (g, hasArticle) => { const G = gradeOf(g); return `당신�
 - passage: ${hasArticle ? `선생님 지문을 이 학년이 읽기 좋게 다듬은 글. 분량·문장: ${G.passage} 사실은 바꾸지 말고 더하지 마세요.` : `논제를 이해할 배경글. 분량·문장: ${G.passage} 널리 알려진 일반 사실만 쓰고, 숫자·통계·사람 이름은 지어내지 마세요.`} 찬성과 반대 쪽 생각이 모두 공정하게 드러나야 합니다(한쪽 편들지 않기). 문단 사이는 빈 줄.
 - terms: 논제를 이해하는 데 필요한 낱말 2~3개와 아이 눈높이 뜻.
 - proHelp: 찬성 쪽 학생이 이유를 떠올리게 돕는 질문 2~3개(답을 알려 주지 말고 질문으로).
-- conHelp: 반대 쪽 학생을 위한 같은 질문 2~3개.`; };
+- conHelp: 반대 쪽 학생을 위한 같은 질문 2~3개.
+${MODELS_RULE(g)}`; };
+const MODELS_RULE = (g) => `- models: 학생이 토론을 마친 뒤 비교해 보는 모범답안. pro는 찬성 쪽, con은 반대 쪽 발표문. 초등 ${g}학년이 말할 법한 쉬운 말로, 각각 이 순서의 짧은 문단 4개를 빈 줄로 나눠 쓰세요:
+  "[주장] …" (논제에 대한 내 입장 한 문장) / "[이유와 근거] 첫째, … 둘째, …" (이유 2개, 각 이유에 배경글이나 널리 알려진 일반 사실로 근거) / "[예상 반론과 반박] 상대편은 …라고 할 수 있어요. 하지만 …" / "[주장 다지기] 그래서 저는 …"
+  두 답안의 길이와 정성이 비슷해야 하고(한쪽 편들지 않기), 숫자·통계·사람 이름은 지어내지 마세요.`;
+const MODELS_SYSTEM = (g) => `당신은 초등학생 토론 수업(COGITO 과정)을 돕는 한국어 교사입니다. 논제와 배경글을 보고 찬성·반대 모범답안을 씁니다.
+${MODELS_RULE(g)}`;
 
 export default async function handler(req, res) {
   if (req.method !== "POST") return send(res, 405, { error: "POST만 받아요." });
@@ -125,7 +133,7 @@ export default async function handler(req, res) {
   const body = await readJson(req);
   const { article = "", grade = "3~4", only = "", adapt = false, kind = "news" } = body;
   const isWords = kind === "words", isDebate = kind === "debate";
-  const cardsOnly = only === "cards";
+  const cardsOnly = only === "cards", modelsOnly = only === "models";
   if (isWords ? !article.trim() : isDebate ? article.trim().length < 5 : article.trim().length < 80) return send(res, 400, { error: isWords ? "낱말을 한 개 이상 넣어 주세요." : isDebate ? "토론 주제를 적어 주세요." : "기사 본문을 80자 이상 붙여 넣어 주세요." });
   if (article.length > 20000) return send(res, 400, { error: "기사가 너무 길어요. 2만 자 이하로 줄여 주세요." });
 
@@ -139,9 +147,9 @@ export default async function handler(req, res) {
         max_tokens: 16000,
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default", // 안전 분류기가 거절하면 서버가 다른 모델로 다시 시도
-        output_config: { effort: cardsOnly || isWords ? "low" : "medium", format: { type: "json_schema", schema: cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : isDebate ? DEBATE_SCHEMA : SCHEMA } },
-        system: cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : isDebate ? DEBATE_SYSTEM(grade, !!body.article2) : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
-        messages: [{ role: "user", content: isDebate ? `<topic>\n${article}\n</topic>${body.article2 ? `\n\n<article>\n${String(body.article2).slice(0, 20000)}\n</article>` : ""}` : isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
+        output_config: { effort: cardsOnly || isWords || modelsOnly ? "low" : "medium", format: { type: "json_schema", schema: modelsOnly ? MODELS_ONLY : cardsOnly ? CARDS_ONLY : isWords ? WORDS_SCHEMA : isDebate ? DEBATE_SCHEMA : SCHEMA } },
+        system: modelsOnly ? MODELS_SYSTEM(grade) : cardsOnly ? CARDS_SYSTEM : isWords ? WORDS_SYSTEM(grade) : isDebate ? DEBATE_SYSTEM(grade, !!body.article2) : SYSTEM + "\n" + gradeGuide(grade, !!adapt),
+        messages: [{ role: "user", content: modelsOnly ? `<motion>\n${article}\n</motion>\n\n<passage>\n${String(body.article2 || "").slice(0, 20000)}\n</passage>` : isDebate ? `<topic>\n${article}\n</topic>${body.article2 ? `\n\n<article>\n${String(body.article2).slice(0, 20000)}\n</article>` : ""}` : isWords ? `<word_list>\n${article}\n</word_list>` : `대상: 초등 ${grade}학년\n\n<article>\n${article}\n</article>` }],
       })
       .finalMessage();
     if (msg.stop_reason === "refusal") return send(res, 422, { error: "AI가 이 기사로는 문제를 만들지 않았어요. 다른 기사로 해 주세요." });

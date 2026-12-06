@@ -22,7 +22,7 @@ let sets = [], students = [];
 let draft = null, busy = false, errMsg = "", tTab = "sets", resultsFor = null;
 
 /* ---------- 데이터 ---------- */
-const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind", "motion", "passage", "terms", "proHelp", "conHelp", "facts"];
+const CONTENT_KEYS = ["vocab", "quiz", "topic", "summary", "important", "learned", "cards", "assigned", "due", "original", "kind", "motion", "passage", "terms", "proHelp", "conHelp", "facts", "models"];
 /* 숙제 날짜: 'YYYY-MM-DD'(기기 현지 날짜) */
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => ymd(new Date());
@@ -222,7 +222,7 @@ function teacherView() {
         ]);
         const s2 = (x) => (typeof x === "string" ? x.trim() : ""), a2 = (x) => (Array.isArray(x) ? x.map(s2).filter(Boolean) : []);
         if (!s2(o.motion) || !s2(o.passage)) throw new Error("AI 답이 비어 있어요. 다시 눌러 주세요.");
-        draft = { id: crypto.randomUUID(), title: s2(o.title), motion: s2(o.motion), article: s2(o.passage), original: form.darticle.trim(), terms: (o.terms || []).map((t) => ({ word: s2(t.word), meaning: s2(t.meaning) })).filter((t) => t.word), proHelp: a2(o.proHelp), conHelp: a2(o.conHelp), facts: box.facts || [],
+        draft = { id: crypto.randomUUID(), title: s2(o.title), motion: s2(o.motion), article: s2(o.passage), original: form.darticle.trim(), terms: (o.terms || []).map((t) => ({ word: s2(t.word), meaning: s2(t.meaning) })).filter((t) => t.word), proHelp: a2(o.proHelp), conHelp: a2(o.conHelp), facts: box.facts || [], models: { pro: s2(o.models?.pro), con: s2(o.models?.con) },
           vocab: [], quiz: [], cards: [], topic: { model: "", wrong: [] }, summary: { points: [], model: "" }, important: { hint: "", model: "" }, learned: { starters: [] },
           source: form.dsrc.trim(), grade: form.grade, published: true, kind: "debate", assigned: today(), due: "", isNew: true };
       } catch (e) { errMsg = e.message }
@@ -279,7 +279,7 @@ function editorView() {
     <div><label for="dDue">제출 마감일</label><input type="date" id="dDue" value="${esc(d.due || "")}"></div></div>
     <p class="muted" style="margin:6px 0 0">내준 날을 앞으로의 날짜로 하면 그날부터 학생에게 보여요. 마감일은 비워 둬도 돼요.</p></div>
   <div class="card"><h3>받을 학생</h3>
-    <div class="seg"><label><input type="radio" name="who" value="all" ${d.assignees ? "" : "checked"}> 전체 학생</label><label><input type="radio" name="who" value="pick" ${d.assignees ? "checked" : ""}> 골라서 보내기</label></div>
+    <div class="whoseg"><label><input type="radio" name="who" value="all" ${d.assignees ? "" : "checked"}> 전체 학생</label><label><input type="radio" name="who" value="pick" ${d.assignees ? "checked" : ""}> 골라서 보내기</label></div>
     <div id="pickBox" ${d.assignees ? "" : "hidden"}>
       ${students.length ? `<div class="btns" style="margin:8px 0"><button class="small ghost" id="pkAll" type="button">모두 고르기</button><button class="small ghost" id="pkNone" type="button">모두 빼기</button><span class="muted" id="pkN"></span></div>
       <div class="picks">${students.map((x) => `<label class="pick"><input type="checkbox" data-pk="${esc(x.id)}" ${d.assignees?.includes(x.id) ? "checked" : ""}> ${esc(x.name)} <span class="muted">${esc(x.login_id)}</span></label>`).join("")}</div>` : '<p class="muted">학생 계정이 아직 없어요. \'학생 계정\' 탭에서 먼저 만들어 주세요.</p>'}
@@ -291,6 +291,9 @@ function editorView() {
   <div class="card"><h3>알아 둘 낱말</h3>${(d.terms || []).map((t, i) => `<div class="grid2"><div>${field(`terms.${i}.word`, t.word, "낱말")}</div><div>${field(`terms.${i}.meaning`, t.meaning, "뜻")}</div></div>`).join("")}</div>
   <div class="card"><h3>생각 도우미 질문</h3><p class="muted">학생이 이유를 떠올릴 때 보는 질문이에요. 답을 알려 주지 않게 질문으로 써 주세요.</p>
     <div class="grid2"><div>${(d.proHelp || []).map((x, i) => field(`proHelp.${i}`, x, "찬성 쪽 " + (i + 1))).join("")}</div><div>${(d.conHelp || []).map((x, i) => field(`conHelp.${i}`, x, "반대 쪽 " + (i + 1))).join("")}</div></div></div>
+  <div class="card"><h3>🏅 모범답안 <span class="muted" style="font-weight:400;font-size:15px">학생이 제출한 뒤 끝 화면에서 보여요</span></h3>
+    ${d.models?.pro || d.models?.con ? `<div class="grid2"><div>${field("models.pro", d.models.pro, "👍 찬성 모범답안", 1)}</div><div>${field("models.con", d.models.con, "👎 반대 모범답안", 1)}</div></div>` : '<p class="muted">아직 모범답안이 없어요.</p>'}
+    <div class="btns"><button class="ghost" id="mkModels" type="button">${d.models?.pro ? "모범답안 다시 만들기" : "모범답안 만들기"}</button></div></div>
   <div class="card"><h3>📚 자료 상자 <span class="muted" style="font-weight:400;font-size:15px">어린이 신문·공공기관·백과사전에서만 찾아요</span></h3>
     ${(d.facts || []).length ? d.facts.map((f, i) => `<div class="item"><div class="hd"><b>${f.side === "pro" ? "👍 찬성" : "👎 반대"} · ${esc(f.title)}</b><button class="del" data-del="facts.${i}">빼기</button></div>${field(`facts.${i}.fact`, f.fact, "내용", 1)}<p class="muted" style="margin:4px 0 0">출처: <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${esc(f.source)}</a></p></div>`).join("") : '<p class="muted">아직 자료가 없어요.</p>'}
     <div class="btns"><button class="ghost" id="mkFacts" type="button">${(d.facts || []).length ? "자료 다시 찾기" : "자료 찾기"}</button></div></div>` : ""}
@@ -332,6 +335,12 @@ function editorView() {
   $("#mkFacts") && ($("#mkFacts").onclick = async () => {
     const b = $("#mkFacts"); b.disabled = true; b.innerHTML = '<span class="spin"></span>찾는 중… (30초쯤)';
     try { const r = await api("/api/research", "POST", { mode: "box", motion: draft.motion, grade: draft.grade }); if (!r.facts?.length) throw new Error("자료를 찾지 못했어요. 다시 눌러 주세요."); draft.facts = r.facts; errMsg = "" }
+    catch (e) { errMsg = e.message }
+    editorView();
+  });
+  $("#mkModels") && ($("#mkModels").onclick = async () => {
+    const b = $("#mkModels"); b.disabled = true; b.innerHTML = '<span class="spin"></span>만드는 중… (20초쯤)';
+    try { const r = await api("/api/generate", "POST", { kind: "debate", only: "models", article: draft.motion, article2: draft.article, grade: draft.grade }); if (!r.models?.pro || !r.models?.con) throw new Error("모범답안이 비어 있어요. 다시 눌러 주세요."); draft.models = { pro: r.models.pro.trim(), con: r.models.con.trim() }; errMsg = "" }
     catch (e) { errMsg = e.message }
     editorView();
   });
@@ -656,8 +665,14 @@ async function studentView(set, preview) {
           : evalErr ? `<div class="card fbx"><p class="err">${esc(evalErr)}</p><div class="btns"><button id="resub">다시 제출하기</button></div></div>`
           : fb ? `<div class="card fbx"><h3>📝 선생님께 제출했어요</h3>${fb.badge ? `<p class="badge">${esc(fb.badge)}</p>` : ""}<p>👍 ${esc(fb.praise)}</p><p>👉 ${esc(fb.next)}</p>${note ? `<p class="model"><b>선생님 한마디</b><br>${esc(note)}</p>` : ""}</div>`
           : st.done[SUB] ? '<div class="card fbx"><p>아직 제출하지 않았어요.</p><div class="btns"><button id="resub">제출하기</button></div></div>' : "";
+        const mo = set.models || {}, mine = st.side === "con" ? "con" : "pro", order = [mine, mine === "pro" ? "con" : "pro"];
+        const para = (t) => esc(t).split(/\n\s*\n/).map((x) => `<p>${x.replace(/\[([^\]]{1,12})\]/, "<b>$1</b><br>").replace(/\n/g, "<br>")}</p>`).join("");
+        const modelBox = !(mo.pro || mo.con) ? "" : !(fb || ev || !live) ? '<p class="note">선생님께 제출하면 찬성·반대 모범답안을 볼 수 있어요.</p>'
+          : `<h3 style="margin-top:22px">🏅 모범답안과 비교해 봐요</h3><p class="muted">내 정리와 어떤 점이 같고 다른지 살펴보세요. 상대편 답안을 읽으면 다음 토론에서 받아치기가 쉬워져요.</p>` +
+            order.filter((k) => mo[k]).map((k, i) => `<details class="card model-ans ${k}" ${i === 0 ? "open" : ""}><summary><b>${k === "pro" ? "👍 찬성" : "👎 반대"} 모범답안</b>${k === st.side ? ' <span class="tag">내 입장</span>' : ""}</summary>${para(mo[k])}</details>`).join("");
         body = fbBox + `<h2>오늘 토론 끝!</h2>${motionBox}<div class="card"><h3>내 토론 정리</h3><p><b>주장</b> ${esc(st.claim) || "-"}</p><p><b>이유</b> ${esc(st.r1)} / ${esc(st.r2)}</p><p><b>받아치기</b> ${esc(st.reb) || "-"}</p>
           ${ev ? DEBATE_RUBRIC.map((r) => it[r.key] ? `<p><b>${r.name}</b> <span class="sc s${it[r.key].score}">${"⭐".repeat(it[r.key].score)}</span></p>` : "").join("") : ""}</div>
+          ${modelBox}
           ${live ? "" : '<p class="note">미리 보기라 저장·제출되지 않아요.</p>'}<div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>`;
       }
     }
