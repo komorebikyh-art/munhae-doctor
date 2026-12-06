@@ -1,4 +1,4 @@
-// 학생이 제출하면 쓴 글(주제·요약·중요한 점·배운 점)을 채점 기준표로 평가해 evals에 저장한다.
+// 학생이 제출하면 쓴 글(주제·요약)을 채점 기준표로 평가해 evals에 저장한다. (중요한 점·배운 점은 2026-12-06에 뺌)
 import Anthropic from "@anthropic-ai/sdk";
 import { admin, requireUser, send, readJson, env } from "./_lib.js";
 import { RUBRIC, MAX, rubricText } from "./_rubric.js";
@@ -138,9 +138,9 @@ export default async function handler(req, res) {
       return send(res, 502, { error: "평가하지 못했어요. 다시 눌러 주세요." });
     }
   }
-  const ref = `모범 주제: ${c.topic?.model || ""}\n요약 핵심: ${(c.summary?.points || []).join(" / ")}\n모범 요약: ${c.summary?.model || ""}\n중요한 점 예시: ${c.important?.model || ""}`;
+  const ref = `모범 주제: ${c.topic?.model || ""}\n요약 핵심: ${(c.summary?.points || []).join(" / ")}\n모범 요약: ${c.summary?.model || ""}`;
   const v = st.voice || {}, sp = (k) => (v[k] ? ' spoken="yes"' : "");
-  const answers = `<topic${sp("topicW")}>${clip(st.topicW)}</topic>\n<summary${sp("sum")}>${clip(st.sum)}</summary>\n<important${sp("imp")}>${clip(st.imp)}</important>\n<learned${sp("learn")}>${clip(st.learn)}</learned>`;
+  const answers = `<topic${sp("topicW")}>${clip(st.topicW)}</topic>\n<summary${sp("sum")}>${clip(st.sum)}</summary>`;
   try {
     const client = new Anthropic({ apiKey: key });
     const msg = await client.messages.create({
@@ -153,6 +153,7 @@ export default async function handler(req, res) {
     if (msg.stop_reason === "refusal") return send(res, 422, { error: "이번 글은 자동 평가를 하지 못했어요. 선생님이 직접 봐 주실 거예요." });
     const out = JSON.parse(msg.content.filter((b) => b.type === "text").map((b) => b.text).join(""));
     const total = RUBRIC.reduce((a, r) => a + (out.items?.[r.key]?.score || 0), 0);
+    out.max = MAX;
     const now = new Date().toISOString();
     // 처음 제출한 시각은 그대로 둔다(납기 포인트 판정용)
     const { data: prev } = await sb.from("evals").select("submitted_at").eq("student_id", user.id).eq("set_id", setId).maybeSingle();

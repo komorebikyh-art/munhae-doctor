@@ -15,7 +15,7 @@ const CARDS = {
 const SCHEMA = {
   type: "object",
   additionalProperties: false,
-  required: ["passage", "title", "vocab", "quiz", "topic", "summary", "important", "learned", "cards"],
+  required: ["passage", "title", "vocab", "quiz", "topic", "summary", "cards"],
   properties: {
     passage: str,
     title: str,
@@ -37,8 +37,6 @@ const SCHEMA = {
     },
     topic: { type: "object", additionalProperties: false, required: ["model", "wrong"], properties: { model: str, wrong: three } },
     summary: { type: "object", additionalProperties: false, required: ["points", "model"], properties: { points: three, model: str } },
-    important: { type: "object", additionalProperties: false, required: ["hint", "model"], properties: { hint: str, model: str } },
-    learned: { type: "object", additionalProperties: false, required: ["starters"], properties: { starters: three } },
     cards: CARDS,
   },
 };
@@ -80,8 +78,6 @@ const SYSTEM = `당신은 초등학생 문해력 수업(SRSD 기반 COGITO 과�
   발문은 유형에 맞게 다양하게: F1 "글의 내용과 맞지 않는 것은?", F2 "~라고 생각한 근거로 알맞은 것은?", F3 "밑줄 친 '이것'이 가리키는 것은?", I1 "~한 까닭으로 알맞은 것은?", I2 "이 뒤에 일어날 일로 알맞은 것은?", C1 "이 글의 내용을 바르게 적용한 것은?", C2 "이 글을 읽고 알맞지 않게 말한 친구는?" 처럼. 정답이 하나로 분명해야 합니다.
 - topic: model은 기사 주제 한 문장, wrong은 너무 좁은 주제·너무 넓은 주제·기사와 어긋나는 주제(model과 같은 끝맺음·비슷한 길이)
 - summary: points는 요약에 꼭 들어갈 핵심(짧게), model은 모범 요약
-- important: hint는 중요한 점을 찾도록 돕는 질문 한 문장, model은 예시 답 1~2문장
-- learned: starters는 배운 점을 쓰도록 돕는 문장 시작 2~3개(예: "이 기사를 읽고 새로 알게 된 것은")
 - cards: 학생이 문제를 다 푼 뒤 기사 내용을 한눈에 정리해 보는 카드뉴스 4~6장. 기사 흐름 순서대로, 첫 장은 무슨 일이 있었는지, 가운데는 까닭·과정·사람들의 노력, 마지막 장은 "기억할 점"으로 마무리.
   각 장: emoji는 장면을 그림처럼 보여 주는 이모지 1~3개(예: "🦦💧"), title은 12자 이내 굵은 제목, text는 초등학생이 바로 이해하는 1~2문장(60자 이내). 기사에 없는 내용은 넣지 마세요.`;
 const NEWS_N = { "1~2": 3, "3~4": 4, "5~6": 5 };
@@ -94,8 +90,6 @@ const gradeGuide = (g, adapt, qn) => { const G = gradeOf(g); return `
   오답 만들기: ${G.quiz.replace(/^\d+문제:[^.]*\.\s*/, "")} 각 문제의 wrong과 whyWrong은 ${G.nWrong}개.
 - topic: ${G.topic} wrong은 ${G.nWrong}개.
 - summary: ${G.summary}
-- important: ${G.important}
-- learned: ${G.learned}
 - cards 글도 이 학년 눈높이로.` };
 // 교과서·어린이 책 지문(2026-12-06 코모 요청): 같은 구성, '기사' 대신 '글'. 이야기 글이면 인물·사건 중심으로.
 const BOOK_SYSTEM = SYSTEM.replace("학생들은 수업에서 어린이 신문 기사를 읽고 마인드맵, 주제, 요약, 중요한 점, 배운 점을 손으로 썼고, 집에서 이 학습 세트로 복습합니다.", "선생님이 교과서나 어린이 책의 한 부분을 지문으로 주었습니다. 학생은 집에서 이 글을 읽고 문해력 문제를 풉니다. 글이 이야기(동화·소설)면 인물의 마음·사건의 까닭·장면의 분위기를, 설명하는 글이면 개념·과정·까닭을, 주장하는 글이면 주장과 근거를 묻는 쪽으로 문제를 고르세요.").replaceAll("기사", "글");

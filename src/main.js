@@ -63,7 +63,7 @@ const isW = (s) => s?.kind === "words";
 const DSTEPS = ["논제 읽기", "입장 고르기", "주장 세우기", "상대 생각", "주장 펼치기", "AI와 토론", "끝"];
 const isD = (s) => s?.kind === "debate";
 const isN = (s) => !isW(s) && !isD(s);
-const nSteps = (s) => (isW(s) ? WSTEPS.length - 1 : isD(s) ? DSTEPS.length - 1 : 7);
+const nSteps = (s) => (isW(s) ? WSTEPS.length - 1 : isD(s) ? DSTEPS.length - 1 : STEPS.length - 1);
 // 문제 유형 체계 v1(api/_types.js와 같은 코드). 학생 결과·리포트에서 영역별로 묶어 본다.
 const AREAS = { V: "어휘", F: "사실 이해", S: "구조·요약", I: "추론", C: "적용·비판" };
 const TYPE_NAMES = { V1: "낱말 뜻 짐작", V2: "어휘 활용", V3: "관용 표현·한자어", V4: "낱말 관계", V5: "여러 뜻 낱말", F1: "세부 내용", F2: "근거 찾기", F3: "가리키는 말·이어 주는 말", F4: "답할 수 있는 질문", S1: "중심 내용", S2: "순서·분류", S4: "관점·두 글 비교", I1: "숨은 까닭", I2: "생략·결과 짐작", I3: "비유·제목 의미", C1: "새 상황 적용", C2: "알맞지 않게 말한 친구" };
@@ -192,7 +192,7 @@ function teacherView() {
   <div class="kinds">${KINDS.map((k) => `<button type="button" class="${k.id === K.id ? "on" : ""}" data-kind="${k.id}">${k.icon} ${esc(k.name)}${k.ready ? "" : ' <small>준비 중</small>'}</button>`).join("")}</div>
   ${K.ready ? "" : `<div class="card note"><h3>${K.icon} ${esc(K.name)}</h3><p>이 종류는 학습 구성을 선생님과 정한 뒤에 열려요. 지금은 '어린이 뉴스'로 만들 수 있어요.</p></div>`}
   <div ${K.ready ? "" : "hidden"}>
-  <p class="muted">${K.id === "textbook" ? "글을" : "기사를"} 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약, 중요한 점, 배운 점 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
+  <p class="muted">${K.id === "textbook" ? "글을" : "기사를"} 붙여 넣으면 AI가 낱말, 내용 확인, 주제, 요약 문제를 만들어요. 고친 뒤 저장하면 학생들 목록에 나타나요.</p>
   <div class="card">
     ${K.id === "debate" ? `<label for="dtopic">토론 주제 (논제)</label><input id="dtopic" value="${esc(form.dtopic)}" placeholder="예: 초등학생도 휴대전화를 학교에 가져와야 한다">` : ""}
     <div class="srcrow"><label for="art" style="margin:0">${K.id === "words" ? "낱말 목록 (한 줄에 하나)" : K.id === "debate" ? "지문 (선택: 기사나 읽을 글)" : K.id === "textbook" ? "지문 (교과서·어린이 책의 한 부분)" : "기사 본문"}</label>
@@ -370,8 +370,6 @@ function editorView() {
     <div class="grid2">${q.wrong.map((w, j) => `<div>${field(`quiz.${i}.wrong.${j}`, w, "오답 " + (j + 1))}${q.whyWrong?.[j] != null ? field(`quiz.${i}.whyWrong.${j}`, q.whyWrong[j], "왜 틀렸나") : ""}</div>`).join("")}</div>${field(`quiz.${i}.explain`, q.explain, "해설")}</div>`).join("")}</div>
   <div class="card"><h3>3. 주제</h3>${field("topic.model", d.topic.model, "주제 (정답)", 1)}<div class="grid2">${d.topic.wrong.map((w, j) => `<div>${field(`topic.wrong.${j}`, w, "틀린 주제 " + (j + 1))}</div>`).join("")}</div></div>
   <div class="card"><h3>4. 요약</h3>${d.summary.points.map((p, i) => field(`summary.points.${i}`, p, "핵심 내용 " + (i + 1))).join("")}${field("summary.model", d.summary.model, "모범 요약", 1)}</div>
-  <div class="card"><h3>5. 중요한 점</h3>${field("important.hint", d.important.hint, "안내 질문")}${field("important.model", d.important.model, "예시 답", 1)}</div>
-  <div class="card"><h3>6. 배운 점</h3>${d.learned.starters.map((s, i) => field(`learned.starters.${i}`, s, "문장 시작 " + (i + 1))).join("")}</div>
   <div class="card"><h3>7. 카드뉴스 <span class="muted" style="font-weight:400;font-size:15px">학생이 제출하면 보여 줘요</span></h3>
     ${d.cards?.length ? d.cards.map((c, i) => `<div class="item"><div class="hd"><b>${esc(c.emoji)} ${i + 1}장</b><button class="del" data-del="cards.${i}">빼기</button></div>
       <div class="grid2"><div>${field(`cards.${i}.emoji`, c.emoji, "그림(이모지)")}</div><div>${field(`cards.${i}.title`, c.title, "제목")}</div></div>${field(`cards.${i}.text`, c.text, "내용")}</div>`).join("")
@@ -522,14 +520,14 @@ async function resultsView(id) {
       ${(st.chat || []).length ? `<div class="chat small">${st.chat.map((m) => `<div class="bub ${m.who}"><span class="who">${m.who === "ai" ? "🤖 반박이" : "🙋 " + esc(s.name)}${m.v ? " 🎤" : ""}</span>${esc(m.text)}</div>`).join("")}</div>` : ""}
       ${DEBATE_RUBRIC.map((rb) => it[rb.key] ? `<div class="evrow"><p><b>${rb.name}</b> <span class="sc s${it[rb.key].score}">${it[rb.key].score}/3</span></p>${it[rb.key].comment ? `<p class="evc">AI: ${esc(it[rb.key].comment)}</p>` : ""}</div>` : "").join("")}` : ""}
     ${r && isN(set) && areaLine(areaScore(set, st)) ? `<p class="areas"><b>영역별</b> ${areaLine(areaScore(set, st))}</p>` : ""}
-    ${r && isN(set) ? RUB.map(([k, n, f]) => `<div class="evrow"><p><b>${n}</b>${it[k] ? ` <span class="sc s${it[k].score}">${it[k].score}/3</span>` : ""}<br>${ans(st[f])}</p>${it[k]?.comment ? `<p class="evc">AI: ${esc(it[k].comment)}</p>` : ""}</div>`).join("") : ""}
+    ${r && isN(set) ? RUB.filter(([k, , f]) => k === "topic" || k === "summary" || it[k] || st[f]).map(([k, n, f]) => `<div class="evrow"><p><b>${n}</b>${it[k] ? ` <span class="sc s${it[k].score}">${it[k].score}/3</span>` : ""}<br>${ans(st[f])}</p>${it[k]?.comment ? `<p class="evc">AI: ${esc(it[k].comment)}</p>` : ""}</div>`).join("") : ""}
     ${ev ? `<p class="model"><b>학생에게 보인 말</b><br>👍 ${esc(ev.result?.praise)}<br>👉 ${esc(ev.result?.next)}</p>
       <label for="tn-${esc(s.id)}">선생님 코멘트 (학생에게도 보여요)</label><textarea id="tn-${esc(s.id)}" data-tn="${esc(s.id)}" style="min-height:80px">${esc(ev.teacher_note)}</textarea>
       <div class="btns" style="margin-top:8px"><button class="small" data-tns="${esc(s.id)}">코멘트 저장</button><span class="muted" id="tm-${esc(s.id)}"></span></div>` : ""}
     ${r ? `<p class="muted">마지막 기록: ${when(r.updated_at)}</p>` : ""}</details>` }).join("")}</div>`
     : '<p class="note">학생 계정이 아직 없어요. "학생 계정" 탭에서 먼저 만들어 주세요.</p>'}
   ${isD(set) ? `<details class="res" style="margin-top:18px"><summary><b>토론 채점 기준표 보기 (초안)</b></summary>${DEBATE_RUBRIC.map((r) => `<p><b>${esc(r.name)}</b><br>${[3, 2, 1].map((n) => `<span class="sc s${n}">${n}점</span> ${esc(r.levels[n])}`).join("<br>")}</p>`).join("")}</details>` : ""}
-  ${!isN(set) ? "" : `<details class="res" style="margin-top:18px"><summary><b>채점 기준표 보기 (초안)</b></summary><p class="muted">주제·요약·중요한 점·배운 점을 각각 1~3점으로 봐요. 맞춤법은 점수에 넣지 않아요. 기준을 바꾸고 싶으면 말씀해 주세요.</p>
+  ${!isN(set) ? "" : `<details class="res" style="margin-top:18px"><summary><b>채점 기준표 보기 (초안)</b></summary><p class="muted">주제·요약을 각각 1~3점으로 봐요(6점 만점). 맞춤법은 점수에 넣지 않아요. 기준을 바꾸고 싶으면 말씀해 주세요.</p>
     ${RUBRIC.map((r) => `<p><b>${esc(r.name)}</b><br>${[3, 2, 1].map((n) => `<span class="sc s${n}">${n}점</span> ${esc(r.levels[n])}`).join("<br>")}</p>`).join("")}</details>`}`;
   $("#bk").onclick = () => { resultsFor = null; teacherView() };
   app.querySelectorAll("[data-tns]").forEach((b) => (b.onclick = async () => {
@@ -659,7 +657,8 @@ async function studentHome() {
     ${old.length ? `<details class="hwd sub"><summary>지난 숙제 ${old.length}개 더 보기</summary>${old.map((s) => card(s, 1)).join("")}</details>` : ""}</details>` : ""}`;
   app.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => (location.hash = "s-" + b.dataset.s)));
 }
-const STEPS = ["기사 읽기", "낱말", "내용 확인", "주제", "요약", "중요한 점", "배운 점", "끝"];
+// 중요한 점·배운 점 단계는 뺌(2026-12-06 코모: 과하고 문해력이 부족한 아이에게 어려움). 예전 답·평가는 결과 화면에서 그대로 보임.
+const STEPS = ["기사 읽기", "낱말", "내용 확인", "주제", "요약", "끝"];
 const BSTEPS = ["글 읽기", ...STEPS.slice(1)];
 // 책 지문 세트는 화면 문구의 '기사'를 '글'로(조사까지 맞춤). 지문 본문에는 쓰지 않는다.
 const toGeul = (h) => h.replace(/기사는/g, "글은").replace(/기사를/g, "글을").replace(/기사가/g, "글이").replace(/기사와/g, "글과").replace(/기사/g, "글");
@@ -676,6 +675,7 @@ async function studentView(set, preview) {
     if (r?.state && (!st || Date.parse(r.updated_at) > (st._t || 0))) st = r.state;
   }
   st = { ...blank, ...(st || {}) };
+  if (st.step > LAST) st.step = LAST;
   let tmr = null, writing = false, again = false, saveErr = false;
   const push = async () => {
     if (writing) { again = true; return } writing = true;
@@ -844,21 +844,17 @@ async function studentView(set, preview) {
       <div class="btns"><button id="smChk" ${st.sum.trim().length < 20 ? "disabled" : ""}>다 썼어요, 점검하기</button></div></div>
       ${st.sumChk.on ? `<div class="card"><h3>스스로 점검하기</h3><p class="muted">내 요약에 들어 있는 것에 체크해 보세요.</p>${set.summary.points.filter(Boolean).map((p, i) => `<label class="chk"><input type="checkbox" data-sc="${i}" ${st.sumChk[i] ? "checked" : ""}> ${esc(p)}</label>`).join("")}
       <p style="margin-top:14px"><b>모범 요약</b></p><p class="model">${esc(set.summary.model)}</p></div>` : ""}`;
-    if (!W && !D && s === 5) body = `<h2>중요한 점</h2><div class="card"><p>${esc(set.important.hint || "이 기사에서 가장 중요하다고 생각하는 점은 무엇인가요? 그렇게 생각한 까닭도 써 보세요.")}</p><textarea id="im">${esc(st.imp)}</textarea>
-      <div class="btns"><button id="imShow" ${st.imp.trim().length < 10 ? "disabled" : ""}>선생님 예시 보기</button></div>${st.impShown ? `<p class="model">${esc(set.important.model)}</p><p class="muted">정답은 하나가 아니에요. 내 생각과 까닭이 분명하면 좋아요.</p>` : ""}</div>`;
-    if (!W && !D && s === 6) body = `<h2>배운 점</h2><div class="card"><p>이 기사를 읽고 새로 알게 된 것, 생각이 바뀐 것, 해 보고 싶은 것을 써 보세요.</p>
-      <div class="btns" style="margin:0 0 10px">${set.learned.starters.filter(Boolean).map((x, i) => `<button class="small ghost" data-st="${i}">${esc(x)}…</button>`).join("")}</div><textarea id="le" style="min-height:140px">${esc(st.learn)}</textarea></div>`;
-    if (!W && !D && s === 7) { const { vOk, qOk } = scores(set, st);
-      const cards = (set.cards || []).filter((c) => c.title || c.text), showCards = cards.length && (st.done[6] || preview);
+    if (!W && !D && s === LAST) { const { vOk, qOk } = scores(set, st);
+      const cards = (set.cards || []).filter((c) => c.title || c.text), showCards = cards.length && (st.done[SUB] || preview);
       const fbBox = !live ? "" : evalBusy ? '<div class="card fbx"><span class="spin"></span>선생님께 제출하고 있어요…</div>'
         : evalErr ? `<div class="card fbx"><p class="err">${esc(evalErr)}</p><div class="btns"><button id="resub">다시 제출하기</button></div></div>`
         : fb ? `<div class="card fbx"><h3>📝 선생님께 제출했어요</h3><p>👍 ${esc(fb.praise)}</p><p>👉 ${esc(fb.next)}</p>${POINTS_ON && ev ? (() => { const pt = pointsFor(ev, set); return `<p class="ptget">⭐ 포인트 <b>+${pt.sum}점</b> <span class="muted">(${pt.time ? `마감 지킴 +${pt.time}` : "마감이 지나 제출 +0"} · 글 점수 ${pt.pct}점 +${pt.score})</span></p>` })() : ""}${note ? `<p class="model"><b>선생님 한마디</b><br>${esc(note)}</p>` : ""}</div>`
-        : st.done[6] ? '<div class="card fbx"><p>아직 제출하지 않았어요.</p><div class="btns"><button id="resub">제출하기</button></div></div>' : "";
+        : st.done[SUB] ? '<div class="card fbx"><p>아직 제출하지 않았어요.</p><div class="btns"><button id="resub">제출하기</button></div></div>' : "";
       body = fbBox + (showCards ? `<h2>📖 기사 한눈에 보기</h2><p class="muted">옆으로 넘기며 오늘 읽은 기사를 정리해 보세요.</p>
       <div class="cn" id="cn">${cards.map((c, i) => `<section class="cnc c${i % 4}" aria-label="${i + 1}번째 카드"><span class="cnn">${i + 1} / ${cards.length}</span><div class="cne" aria-hidden="true">${esc(c.emoji)}</div><h3>${esc(c.title)}</h3><p>${esc(c.text)}</p></section>`).join("")}</div>
       <div class="cnnav"><button class="small ghost" id="cnP" aria-label="이전 카드">◀</button><span id="cnI">1 / ${cards.length}</span><button class="small ghost" id="cnN" aria-label="다음 카드">▶</button></div>` : "") +
       `<h2${showCards ? ' style="margin-top:28px"' : ""}>오늘 복습 끝!</h2><div class="card"><div class="grid2"><div><span class="muted">낱말</span><br><span class="big">${vOk}/${set.vocab.length}</span></div><div><span class="muted">내용 확인</span><br><span class="big">${qOk}/${set.quiz.length}</span></div></div></div>
-      <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>중요한 점</b><br>${esc(st.imp) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>배운 점</b><br>${esc(st.learn) || '<span class="muted">아직 안 썼어요</span>'}</p></div>
+      <div class="card"><h3>내가 쓴 글</h3><p><b>주제</b><br>${esc(st.topicW) || '<span class="muted">아직 안 썼어요</span>'}</p><p><b>요약</b><br>${esc(st.sum) || '<span class="muted">아직 안 썼어요</span>'}</p>${st.imp ? `<p><b>중요한 점</b><br>${esc(st.imp)}</p>` : ""}${st.learn ? `<p><b>배운 점</b><br>${esc(st.learn)}</p>` : ""}</div>
       ${live ? "" : '<p class="note">미리 보기라 저장·제출되지 않아요.</p>'}<div class="btns"><button class="ghost" id="reset">처음부터 다시 하기</button></div>` }
     if (isB(set) && s !== 0) body = toGeul(body);
     app.innerHTML = `${preview === true ? '<p class="note">미리 보기예요. 아직 저장하지 않았어요.</p>' : preview ? '<p class="note">선생님 미리 보기예요. 학생 결과에는 들어가지 않아요.</p>' : ""}
@@ -866,7 +862,7 @@ async function studentView(set, preview) {
       <div class="bar"><i style="width:${Math.round((doneN / (SUB + 1)) * 100)}%"></i></div>
       <nav class="steps">${STP.map((n, i) => `<button class="${i === s ? "on" : ""} ${st.done[i] ? "done" : ""}" data-go="${i}">${i < LAST ? i + 1 + ". " : ""}${n}</button>`).join("")}</nav>
       ${body}
-      ${(!W && !D && s >= 1 && s <= 6) || (D && s >= 1 && s <= 5) ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">${isB(set) ? "📘" : "📰"} 지문 보기</button>
+      ${(!W && !D && s >= 1 && s < LAST) || (D && s >= 1 && s <= 5) ? `<button class="peekbtn" id="peekBtn" aria-haspopup="dialog">${isB(set) ? "📘" : "📰"} 지문 보기</button>
       <dialog class="peek" id="peek" aria-label="기사 다시 보기"><div class="peekhd"><b>${esc(set.title)}</b><button class="small ghost" id="peekX">닫기</button></div><div class="clip">${D ? esc(set.article).replace(/\n/g, "<br>") : marked()}${set.source ? `<span class="src">출처: ${esc(set.source)}</span>` : ""}</div></dialog>` : ""}
       <div class="btns" style="justify-content:space-between">${s > 0 ? '<button class="ghost" id="prevS">이전</button>' : "<span></span>"}${s < LAST ? `<button id="nextS">${s === SUB ? "제출하기" : "다음"}</button>` : ""}</div>`;
     if ($("#peekBtn")) { const d = $("#peek"); $("#peekBtn").onclick = () => d.showModal(); $("#peekX").onclick = () => d.close(); d.onclick = (e) => { if (e.target === d) d.close() } }
