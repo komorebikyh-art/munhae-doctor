@@ -71,7 +71,10 @@ const isB = (s) => s?.kind === "textbook";
 const docW = (s) => (isB(s) ? "글" : "기사");
 const kindOf = (s) => KINDS.find((k) => k.id === (s?.kind || "news")) || KINDS[0];
 const forSet = (s) => (s.assignees ? students.filter((x) => s.assignees.includes(x.id)) : students);
-const whoLabel = (s) => { if (!s.assignees) return "전체 학생"; const n = forSet(s); return n.length ? (n.length <= 3 ? n.map((x) => x.name).join(", ") : `${n.slice(0, 2).map((x) => x.name).join(", ")} 외 ${n.length - 2}명`) : "배정한 학생 없음" };
+const whoLabel = (s) => { if (!s.assignees) return "전체 학생"; const n = forSet(s);
+  const ks = KLASSES.map(([k]) => k).filter((k) => { const m = students.filter((x) => x.klass === k); return m.length && m.every((x) => s.assignees.includes(x.id)) });
+  const rest = n.filter((x) => !ks.includes(x.klass));
+  if (ks.length) return ks.map((k) => k + "반").join(", ") + (rest.length ? ` + ${rest.length}명` : ""); return n.length ? (n.length <= 3 ? n.map((x) => x.name).join(", ") : `${n.slice(0, 2).map((x) => x.name).join(", ")} 외 ${n.length - 2}명`) : "배정한 학생 없음" };
 const assignedOf = (s) => s.assigned || (s.createdAt ? ymd(new Date(s.createdAt)) : today());
 const md = (ds) => { if (!ds) return ""; const [, m, d] = ds.split("-"); const w = "일월화수목금토"[new Date(ds + "T00:00").getDay()]; return `${+m}/${+d}(${w})` };
 const daysLeft = (ds) => Math.round((new Date(ds + "T00:00") - new Date(today() + "T00:00")) / 864e5);
@@ -101,13 +104,18 @@ async function loadSets() {
   if (error) throw error;
   sets = data.map(fromRow).sort((a, b) => assignedOf(b).localeCompare(assignedOf(a)) || (b.createdAt || "").localeCompare(a.createdAt || ""));
 }
+// 반(2026-12-07 코모 요청): 초급반 초2~3, 중급반 초3~4, 고급반 초5~6
+const KLASSES = [["초급", "초2~3"], ["중급", "초3~4"], ["고급", "초5~6"]];
+const kOrd = (k) => { const i = KLASSES.findIndex(([x]) => x === k); return i < 0 ? 9 : i };
+const kTag = (k) => (k ? `<span class="tag kl k${kOrd(k)}">${esc(k)}반</span>` : "");
+let stuFilter = "";
 let teacherNames = {};   // 세트를 만든·고친 선생님 이름(2026-12-06 코모 요청)
 async function loadStudents() {
   const [{ data }, { data: ts }] = await Promise.all([
-    sb.from("profiles").select("id,name,login_id,created_at").eq("role", "student").order("name"),
+    sb.from("profiles").select("*").eq("role", "student").order("name"), // * : 반(klass) 칸이 아직 없어도 동작
     sb.from("profiles").select("id,name").eq("role", "teacher"),
   ]);
-  students = data || [];
+  students = (data || []).sort((a, b) => kOrd(a.klass) - kOrd(b.klass) || a.name.localeCompare(b.name, "ko"));
   teacherNames = Object.fromEntries((ts || []).map((t) => [t.id, t.name]));
 }
 const tName = (id) => (id ? teacherNames[id] || "(지운 선생님)" : "");
@@ -341,8 +349,8 @@ function editorView() {
   <div class="card"><h3>받을 학생</h3>
     <div class="whoseg"><label><input type="radio" name="who" value="all" ${d.assignees ? "" : "checked"}> 전체 학생</label><label><input type="radio" name="who" value="pick" ${d.assignees ? "checked" : ""}> 골라서 보내기</label></div>
     <div id="pickBox" ${d.assignees ? "" : "hidden"}>
-      ${students.length ? `<div class="btns" style="margin:8px 0"><button class="small ghost" id="pkAll" type="button">모두 고르기</button><button class="small ghost" id="pkNone" type="button">모두 빼기</button><span class="muted" id="pkN"></span></div>
-      <div class="picks">${students.map((x) => `<label class="pick"><input type="checkbox" data-pk="${esc(x.id)}" ${d.assignees?.includes(x.id) ? "checked" : ""}> ${esc(x.name)} <span class="muted">${esc(x.login_id)}</span></label>`).join("")}</div>` : '<p class="muted">학생 계정이 아직 없어요. \'학생 계정\' 탭에서 먼저 만들어 주세요.</p>'}
+      ${students.length ? `<div class="btns" style="margin:8px 0"><button class="small ghost" id="pkAll" type="button">모두 고르기</button><button class="small ghost" id="pkNone" type="button">모두 빼기</button>${KLASSES.filter(([k]) => students.some((x) => x.klass === k)).map(([k]) => `<button class="small ghost" type="button" data-pkk="${k}">+ ${k}반</button>`).join("")}<span class="muted" id="pkN"></span></div>
+      <div class="picks">${students.map((x) => `<label class="pick"><input type="checkbox" data-pk="${esc(x.id)}" ${d.assignees?.includes(x.id) ? "checked" : ""}> ${esc(x.name)} ${kTag(x.klass)}<span class="muted">${esc(x.login_id)}</span></label>`).join("")}</div>` : '<p class="muted">학생 계정이 아직 없어요. \'학생 계정\' 탭에서 먼저 만들어 주세요.</p>'}
     </div>
     <p class="muted" style="margin:6px 0 0">'전체 학생'은 나중에 새로 만든 학생에게도 보여요. 고른 학생에게만 숙제 목록에 나타나요.</p></div>
   ${isD(d) ? `<div class="card"><h3>🗣️ 논제</h3>${field("motion", d.motion, "논제 (찬반이 갈리는 한 문장)")}</div>
@@ -384,6 +392,7 @@ function editorView() {
   app.querySelectorAll('[name="who"]').forEach((r) => (r.onchange = () => { const pick = r.value === "pick" && r.checked; if (r.checked) { $("#pickBox").hidden = !pick; if (pick) pkSync(); else draft.assignees = null } }));
   app.querySelectorAll("[data-pk]").forEach((c) => (c.onchange = pkSync));
   $("#pkAll") && ($("#pkAll").onclick = () => { app.querySelectorAll("[data-pk]").forEach((c) => (c.checked = true)); pkSync() });
+  app.querySelectorAll("[data-pkk]").forEach((b) => (b.onclick = () => { const ids = new Set(students.filter((x) => x.klass === b.dataset.pkk).map((x) => x.id)); app.querySelectorAll("[data-pk]").forEach((c) => { if (ids.has(c.dataset.pk)) c.checked = true }); pkSync() }));
   $("#pkNone") && ($("#pkNone").onclick = () => { app.querySelectorAll("[data-pk]").forEach((c) => (c.checked = false)); pkSync() });
   if (draft.assignees) pkSync();
   $("#dAs").onchange = (e) => (draft.assigned = e.target.value || today());
@@ -461,22 +470,31 @@ async function pointsAdmin() {
   }));
 }
 function studentsAdmin() {
+  const shown = stuFilter === "" ? students : students.filter((x) => (stuFilter === "none" ? !x.klass : x.klass === stuFilter));
   app.innerHTML = `${tabs()}
   <h1>학생 계정</h1>
   <p class="muted">학생마다 아이디를 만들고, 비밀번호는 학원 출결번호(숫자 4자리)를 넣어 주세요. 학생은 집이나 학원에서 이 주소로 들어와 '학생' 탭에서 로그인해요.</p>
   <div class="card"><h3>학생 추가</h3>
     <div class="grid2"><div><label for="sn">이름</label><input id="sn" placeholder="예: 김하늘" autocomplete="off"></div>
     <div><label for="sid">아이디 (영어 소문자·숫자)</label><input id="sid" placeholder="예: haneul" autocapitalize="off" autocomplete="off"></div></div>
-    <label for="spw">비밀번호 (출결번호 4자리)</label><input id="spw" inputmode="numeric" maxlength="4" placeholder="예: 0412" autocomplete="off">
+    <div class="grid2"><div><label for="spw">비밀번호 (출결번호 4자리)</label><input id="spw" inputmode="numeric" maxlength="4" placeholder="예: 0412" autocomplete="off"></div>
+    <div><label for="sk">반</label><select id="sk"><option value="">반 미정</option>${KLASSES.map(([k, g]) => `<option value="${k}" ${stuFilter === k ? "selected" : ""}>${k}반 (${g})</option>`).join("")}</select></div></div>
     ${errMsg ? `<p class="err">${esc(errMsg)}</p>` : ""}
     <div class="btns"><button id="addS">추가하기</button></div>
     <p class="muted">출결번호가 바뀌면 아래 목록에서 '비밀번호 바꾸기'로 새 번호를 넣어 주세요.</p></div>
-  <div class="card">${students.length ? `<table><thead><tr><th>이름</th><th>아이디</th><th></th></tr></thead><tbody>${students.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${esc(s.login_id)}</td>
-    <td style="text-align:right;white-space:nowrap"><button class="small" data-rep="${esc(s.id)}">📊 리포트</button> <button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : '<p class="muted" style="margin:0">아직 학생이 없어요.</p>'}</div>`;
+  <div class="kinds kfil">${[["", "전체"], ...KLASSES.map(([k]) => [k, k + "반"]), ["none", "반 미정"]].map(([v, n]) => `<button type="button" class="${stuFilter === v ? "on" : ""}" data-kf="${v}">${n} <small>${(v === "" ? students : students.filter((x) => (v === "none" ? !x.klass : x.klass === v))).length}</small></button>`).join("")}</div>
+  <div class="card">${shown.length ? `<table><thead><tr><th>이름</th><th>반</th><th>아이디</th><th></th></tr></thead><tbody>${shown.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td><select class="ksel" data-ks="${esc(s.id)}" aria-label="${esc(s.name)} 반"><option value="">미정</option>${KLASSES.map(([k]) => `<option ${s.klass === k ? "selected" : ""}>${k}</option>`).join("")}</select></td><td>${esc(s.login_id)}</td>
+    <td style="text-align:right;white-space:nowrap"><button class="small" data-rep="${esc(s.id)}">📊 리포트</button> <button class="small ghost" data-pw="${esc(s.id)}">비밀번호 바꾸기</button> <button class="del" data-rs="${esc(s.id)}">삭제</button></td></tr>`).join("")}</tbody></table>` : `<p class="muted" style="margin:0">${students.length ? "이 반에는 아직 학생이 없어요." : "아직 학생이 없어요."}</p>`}</div>`;
   bindTabs();
+  app.querySelectorAll("[data-kf]").forEach((b) => (b.onclick = () => { stuFilter = b.dataset.kf; studentsAdmin() }));
+  app.querySelectorAll("[data-ks]").forEach((sel) => (sel.onchange = async () => {
+    const s = students.find((x) => x.id === sel.dataset.ks), old = s.klass || ""; sel.disabled = true;
+    try { await api("/api/students", "PATCH", { id: s.id, klass: sel.value }); s.klass = sel.value || null; errMsg = "" } catch (e) { sel.value = old; errMsg = e.message }
+    studentsAdmin();
+  }));
   $("#addS").onclick = async () => {
     const b = $("#addS"); b.disabled = true; errMsg = "";
-    try { await api("/api/students", "POST", { name: $("#sn").value, loginId: $("#sid").value, password: $("#spw").value }); await loadStudents() }
+    try { await api("/api/students", "POST", { name: $("#sn").value, loginId: $("#sid").value, password: $("#spw").value, klass: $("#sk").value }); await loadStudents() }
     catch (e) { errMsg = e.message }
     studentsAdmin(); $("#sn").focus();
   };
