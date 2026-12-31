@@ -1,6 +1,6 @@
 // 선생님이 올린 스캔 PDF·사진(페이지 이미지)을 글로 옮긴다. 브라우저가 페이지를 JPEG로 바꿔 몇 장씩 보낸다.
 import Anthropic from "@anthropic-ai/sdk";
-import { requireTeacher, denied, send, readJson, env } from "./_lib.js";
+import { requireTeacher, denied, send, readJson, env, aiFail } from "./_lib.js";
 
 export const config = { maxDuration: 300 };
 
@@ -55,9 +55,8 @@ export default async function handler(req, res) {
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
     return send(res, 200, { text, cut: msg.stop_reason === "max_tokens" });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 해 주세요." });
-    if (e instanceof Anthropic.AuthenticationError) return send(res, 500, { error: "서버의 AI 키 설정을 확인해 주세요." });
-    if (e instanceof Anthropic.APIError) return send(res, 502, { error: "AI 서버 오류예요. 다시 해 주세요." });
+    const ai = aiFail(e, "transcribe");
+    if (ai) return send(res, ai.status, ai.body);
     console.error(e);
     return send(res, 500, { error: "알 수 없는 오류예요." });
   }

@@ -1,6 +1,6 @@
 // 선생님이 붙여 넣은 기사로 복습 학습 세트를 만든다.
 import Anthropic from "@anthropic-ai/sdk";
-import { requireTeacher, denied, send, readJson, env } from "./_lib.js";
+import { requireTeacher, denied, send, readJson, env, aiFail } from "./_lib.js";
 import { gradeOf } from "./_grades.js";
 import { MCQ_TYPES, MIX, planText } from "./_types.js";
 
@@ -160,9 +160,8 @@ export default async function handler(req, res) {
     if ((!adapt && !isDebate) || isWords) out.passage = "";
     return send(res, 200, out);
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 1~2분 뒤 다시 눌러 주세요." });
-    if (e instanceof Anthropic.AuthenticationError) return send(res, 500, { error: "서버의 AI 키 설정을 확인해 주세요." });
-    if (e instanceof Anthropic.APIError) return send(res, 502, { error: "AI 서버 오류예요. 다시 눌러 주세요." });
+    const ai = aiFail(e, "generate");
+    if (ai) return send(res, ai.status, ai.body);
     if (e instanceof SyntaxError) return send(res, 502, { error: "AI 답을 읽지 못했어요. 다시 눌러 주세요." });
     console.error(e);
     return send(res, 500, { error: "알 수 없는 오류예요." });

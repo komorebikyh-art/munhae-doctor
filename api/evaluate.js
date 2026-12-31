@@ -1,6 +1,6 @@
 // 학생이 제출하면 쓴 글(주제·요약)을 채점 기준표로 평가해 evals에 저장한다. (중요한 점·배운 점은 2026-12-06에 뺌)
 import Anthropic from "@anthropic-ai/sdk";
-import { admin, requireUser, send, readJson, env } from "./_lib.js";
+import { admin, requireUser, send, readJson, env, aiFail } from "./_lib.js";
 import { RUBRIC, MAX, rubricText } from "./_rubric.js";
 import { gradeOf } from "./_grades.js";
 import { DEBATE_RUBRIC, BADGES, SIDES } from "./_debate.js";
@@ -107,7 +107,8 @@ export default async function handler(req, res) {
       if (error) return send(res, 500, { error: "평가를 저장하지 못했어요." });
       return send(res, 200, { praise: out.praise, next: out.next, badge: out.badge, total, max: 12 });
     } catch (e) {
-      if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 조금 뒤 다시 눌러 주세요." });
+      const ai = aiFail(e, "evaluate", { student: true });
+      if (ai) return send(res, ai.status, ai.body);
       console.error("[evaluate debate]", e?.status || e?.name);
       return send(res, 502, { error: "평가하지 못했어요. 다시 눌러 주세요." });
     }
@@ -133,7 +134,8 @@ export default async function handler(req, res) {
       if (error) return send(res, 500, { error: "평가를 저장하지 못했어요." });
       return send(res, 200, { praise: out.praise, next: out.next, total, max: out.max });
     } catch (e) {
-      if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 조금 뒤 다시 눌러 주세요." });
+      const ai = aiFail(e, "evaluate", { student: true });
+      if (ai) return send(res, ai.status, ai.body);
       console.error("[evaluate words]", e?.status || e?.name);
       return send(res, 502, { error: "평가하지 못했어요. 다시 눌러 주세요." });
     }
@@ -161,8 +163,8 @@ export default async function handler(req, res) {
     if (error) { console.error("[evaluate] save", error.code); return send(res, 500, { error: "평가를 저장하지 못했어요." }) }
     return send(res, 200, { praise: out.praise, next: out.next, total, max: MAX });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI 사용이 잠시 많아요. 조금 뒤 다시 눌러 주세요." });
-    if (e instanceof Anthropic.APIError) return send(res, 502, { error: "AI 서버 오류예요. 다시 눌러 주세요." });
+    const ai = aiFail(e, "evaluate", { student: true });
+    if (ai) return send(res, ai.status, ai.body);
     console.error(e);
     return send(res, 500, { error: "알 수 없는 오류예요." });
   }
