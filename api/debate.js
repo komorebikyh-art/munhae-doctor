@@ -1,6 +1,6 @@
 // AI 토론 친구: 학생과 반대 입장에서 짧게 주고받는다. 대화는 학생 기기가 들고 오고, 서버는 횟수와 길이를 막는다.
 import Anthropic from "@anthropic-ai/sdk";
-import { admin, requireUser, send, readJson, env } from "./_lib.js";
+import { admin, requireUser, send, readJson, env, aiFail } from "./_lib.js";
 import { SIDES, AI_TURNS } from "./_debate.js";
 
 export const config = { maxDuration: 60 };
@@ -68,7 +68,8 @@ export default async function handler(req, res) {
     const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
     return send(res, 200, { text, turn: aiN + 1, done: aiN + 1 >= AI_TURNS });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI가 잠깐 바빠요. 조금 뒤 다시 눌러 주세요." });
+    const ai = aiFail(e, "debate", { student: true });
+    if (ai) return send(res, ai.status, ai.body);
     console.error("[debate]", e?.status || e?.name);
     return send(res, 502, { error: "AI 친구가 답하지 못했어요. 다시 눌러 주세요." });
   }

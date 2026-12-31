@@ -1,7 +1,7 @@
 // 토론 자료 찾기(2026-12-06 코모 선택: 자료 상자 + 질문 도우미).
 // 검색은 어린이 신문·공공기관·백과사전 같은 안전한 곳으로만 한정한다.
 import Anthropic from "@anthropic-ai/sdk";
-import { admin, requireUser, send, readJson, env } from "./_lib.js";
+import { admin, requireUser, send, readJson, env, aiFail } from "./_lib.js";
 
 export const config = { maxDuration: 120 };
 export const SAFE_DOMAINS = ["kids.donga.com", "kids.hankooki.com", "go.kr", "ko.wikipedia.org", "encykorea.aks.ac.kr", "terms.naver.com", "ebs.co.kr"];
@@ -102,7 +102,8 @@ export default async function handler(req, res) {
     }
     return send(res, 400, { error: "요청이 이상해요." });
   } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) return send(res, 429, { error: "AI가 잠깐 바빠요. 조금 뒤 다시 해 주세요." });
+    const ai = aiFail(e, "research", { student: true });
+    if (ai) return send(res, ai.status, ai.body);
     if (e instanceof SyntaxError) return send(res, 502, { error: "자료를 정리하지 못했어요. 다시 눌러 주세요." });
     console.error("[research]", e?.status || e?.name, e?.message?.slice?.(0, 200));
     return send(res, 502, { error: "자료를 찾지 못했어요. 다시 눌러 주세요." });
